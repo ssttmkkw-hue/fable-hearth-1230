@@ -21,7 +21,7 @@ const TABLE = {
   N17: ['Gale Scissors', 4, 'S', 'Deal 5 damage to an enemy minion.'], N18: ["Pearl Diver's Rig", 4, '3/3', 'Shell.'],
   N19: ['Breakwater Ram', 5, '5/4', 'Surge.'], N20: ['Night Ferry', 5, '3/5', 'Arrival: Summon two Wicklings.'],
   N21: ['Copperback Whale', 6, '5/7', 'Guard.'], N22: ['Highwind Muster', 6, 'S', 'Give all friendly minions +2/+2.'],
-  N23: ['Lighthouse Walker', 7, '6/6', 'Guard. Shell.'], N24: ['Skyvault Roc', 8, '8/8', 'Arrival: Deal 2 damage to all enemy minions.'],
+  N23: ['Lighthouse Walker', 7, '6/6', 'Guard. Shell.'], N24: ['Skyvault Roc', 8, '7/7', 'Arrival: Deal 1 damage to all enemy minions.'], // iteration 7 balance: the brief had 8/8 dealing 2
   K01: ['Coalfoot Kit', 1, '2/1', 'Last Light: Deal 1 damage to the enemy hero.'], K02: ['Quick Temper', 1, 'S', 'Give a friendly minion +3 attack this turn.'],
   K03: ['Bellows Moth', 2, '3/2', 'Arrival: Deal 1 damage to the enemy hero.'], K04: ['Spark Tongs', 2, 'S', 'Deal 2 damage to an enemy character.'],
   K05: ['Tin Parade', 2, 'S', 'Summon three Wicklings.'], K06: ['Furnace Courier', 3, '3/3', 'Surge.'],
@@ -177,11 +177,11 @@ test('N22 Highwind Muster: +2/+2 to every friendly minion, playable on an empty 
   act(s, { type: 'end' }); eq(stat(unit(s, 0, 0)), '4/5');
   const e = withCard('N22'); play(e);
 });
-test('N24 Skyvault Roc: Arrival deals 2 to all enemy minions only', () => {
+test('N24 Skyvault Roc: Arrival deals 1 to all enemy minions only', () => {
   const s = withCard('N24', { board: ['N05'] }, { board: ['N05', 'N15', 'N02'] });
   play(s);
-  eq(names(s, 1), 'N05 N15'); eq(unit(s, 1, 0).hp, 1); eq(unit(s, 1, 1).hp, 3);
-  eq(unit(s, 0, 0).hp, 3); eq(hp(s, 1), 30); eq(stat(unit(s, 0, 1)), '8/8');
+  eq(names(s, 1), 'N05 N15'); eq(unit(s, 1, 0).hp, 2); eq(unit(s, 1, 1).hp, 4);
+  eq(unit(s, 0, 0).hp, 3); eq(hp(s, 1), 30); eq(stat(unit(s, 0, 1)), '7/7');
 });
 
 test('K01 Coalfoot Kit: Last Light deals 1 to the enemy hero', () => {
@@ -301,7 +301,7 @@ test('T10 Cathedral Ray: Guard, and Last Light restores 4 to its hero', () => {
   eq(s.players[0].board.length, 0); eq(hp(s, 0), 24); eq(unit(s, 1).hp, 3);
 });
 test('T11 Deepwater Writ: 7 damage to an enemy minion, then draw', () => {
-  const s = withCard('T11', {}, { board: ['N24'] });
+  const s = withCard('T11', {}, { board: [['N21', { hp: 8, maxHp: 8 }]] });
   refuse(s, { target: 'h1' });
   play(s, { target: unit(s, 1).iid }); eq(unit(s, 1).hp, 1); eq(s.players[0].hand.length, 1);
   const e = withCard('T11'); eq(playInfo(e, 0, hand(e, 0)).reason, 'noTarget');

@@ -227,7 +227,7 @@ test('settings: mute is stored separately, survives reload, and round-one keeper
   let lib = D.createLibrary(m);
   eq(lib.selection.deck, 'preset-oru'); eq(lib.settings.muted, false);
   lib.settings.muted = true; lib.settings.quick = true; lib.saveSettings();
-  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true, quick: true, coach: {}, record: { w: 0, l: 0, d: 0 } });
+  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true, quick: true, coach: {}, record: { w: 0, l: 0, d: 0 }, level: 'standard', puzzles: {} });
   lib = D.createLibrary(m);
   eq(lib.settings.muted, true); eq(lib.settings.quick, true); eq(lib.selection.deck, 'preset-oru');
   eq(D.parseSettings('{"quick":1}').quick, false);

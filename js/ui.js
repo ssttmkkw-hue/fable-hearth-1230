@@ -2,7 +2,8 @@
 // and replays the ordered events they produce. Correctness never waits on animation.
 import { CARDS, KEEPERS, KEYWORDS } from './cards.js';
 import * as E from './engine.js';
-import { chooseAction, chooseMulligan } from './ai.js';
+import { chooseAction, chooseMulligan, levelOf } from './ai.js';
+import { PUZZLES, puzzleById, puzzleState, judge } from './puzzles.js';
 import { T, reasonText, describe } from './strings.js';
 import { cardArt, keeperArt, ICON } from './art.js';
 import * as D from './decks.js';
@@ -75,9 +76,11 @@ const G = {
   ai: {}, state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
   log: [], names: {}, actions: [], seed: 0, resultShown: false, recoveries: 0, away: false,
   stats: null, startedAt: 0, endedAt: 0, tip: null,
+  // a challenge in progress: its definition, whether the turn was handed over, and the verdict
+  puzzle: null, pzEnded: false, pzVerdict: null, level: 'standard',
 };
 const newStats = () => [0, 1].map(() => ({ face: 0, kills: 0, played: 0, mended: 0, best: 0 }));
-window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get stats() { return G.stats; }, get tip() { return G.tip; }, get sel() { return G.sel && { mode: G.sel.mode, kind: G.sel.kind, card: G.sel.card }; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
+window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get stats() { return G.stats; }, get tip() { return G.tip; }, get puzzle() { return G.puzzle && { id: G.puzzle.id, verdict: G.pzVerdict }; }, get level() { return G.level; }, startPuzzle(id) { return startPuzzle(id); }, get sel() { return G.sel && { mode: G.sel.mode, kind: G.sel.kind, card: G.sel.card }; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
   // development diagnostics: lose every pending wait, as if their callbacks were never delivered
   dropWaits() { for (const e of pending) clearTimeout(e.t); pending.clear(); },
   // the match record: replaying these actions on a match created from this seed and these lists gives the same result
@@ -141,7 +144,7 @@ function duelSide(deck, mine, auto) {
   return `<button type="button" class="duel-side ${mine ? 'mine' : 'theirs'} crew-${k.crew}" data-side="${mine ? 'mine' : 'theirs'}">
     <span class="k-art">${keeperArt(k.id)}</span>
     <span class="k-body">
-      <span class="duel-label">${mine ? T.yourDeck : T.against}${auto ? ` · ${T.autoOpp}` : ''}</span>
+      <span class="duel-label">${mine ? T.yourDeck : T.against}${auto ? ` · ${T.autoOpp}` : ''}${mine ? '' : ` · ${T.skills[LIB.settings.level][0]}`}</span>
       <span class="k-name">${k.name}<small>${k.title} · ${k.crewName} crew</small></span>
       <span class="k-deck">${esc(deck.name)}${deck.preset ? '' : ' <span class="badge">Custom</span>'}</span>
       ${mine ? `${curveHtml(D.histogram(deck), 'mini')}<span class="k-blurb">${esc(deck.blurb || T.minionsSpells(D.histogram(deck).minions, D.histogram(deck).spells))}</span>` : ''}
@@ -155,6 +158,9 @@ function renderHome() {
   $('btn-play').textContent = T.play;
   $('btn-decks').textContent = T.decks;
   $('btn-help').textContent = T.howTo;
+  const solved = PUZZLES.filter((p) => LIB.settings.puzzles[p.id]).length;
+  $('btn-puzzles').innerHTML = `${T.puzzles} <small>${solved}/${PUZZLES.length}</small>`;
+  $('btn-puzzles').setAttribute('aria-label', `${T.puzzles}. ${T.puzzlesDone(solved, PUZZLES.length)}`);
   const rec = LIB.settings.record, played = rec.w + rec.l + rec.d;
   $('home-record').hidden = !played;
   $('home-record').textContent = played ? T.record(rec) : '';
@@ -166,7 +172,7 @@ function renderHome() {
 function goHome() {
   G.matchId++;
   cancelDrag();
-  G.state = null; G.sel = null;
+  G.state = null; G.sel = null; G.puzzle = null;
   updateTether();
   closeSheet();
   clearFx();
@@ -178,6 +184,7 @@ function goHome() {
 $('btn-play').onclick = () => openMatchup();
 $('btn-decks').onclick = () => openDecks();
 $('btn-help').onclick = () => openHelp();
+$('btn-puzzles').onclick = () => openPuzzles();
 $('home-duel').addEventListener('click', (e) => { if (e.target.closest('.duel-side')) openMatchup(); });
 
 // ---------- match lifecycle ----------
@@ -189,9 +196,18 @@ function startMatch() {
   LIB.fixSelection();
   const decks = [LIB.playerDeck(), LIB.opponentDeck()];
   if (!decks.every(D.isValid)) { toast(T.deckInvalid); goHome(); return; }
+  G.puzzle = null; G.pzEnded = false; G.pzVerdict = null;
+  G.level = D.SKILLS.includes(params.get('level')) ? params.get('level') : LIB.settings.level;
   G.state = E.createMatch({ seed: G.seed, decks: decks.map((d) => ({ keeper: d.keeper, name: d.name, cards: D.expand(d) })) });
   Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false, stats: newStats(), startedAt: performance.now(), endedAt: 0, tip: null });
+  resetTable();
+  render();
+  openMulligan();
+}
+/** Clear everything the last match left on the table and show the battle screen for the new one. */
+function resetTable() {
   clearFx();
+  $('banner').className = '';
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
   cancelDrag();
   $('sl-list').replaceChildren(); $('sl-list').dataset.last = '';
@@ -199,9 +215,112 @@ function startMatch() {
   closeSheet();
   showScreen('battle');
   buildZones();
-  render();
-  openMulligan();
+  const pz = !!G.puzzle;
+  $('battle').classList.toggle('puzzle', pz);
+  for (const id of ['btn-pz-reset', 'btn-pz-hint']) $(id).hidden = !pz;
+  $('btn-pz-reset').textContent = T.reset; $('btn-pz-reset').setAttribute('aria-label', T.resetLong);
+  $('btn-pz-hint').textContent = T.hint;
 }
+
+// ---------- challenges ----------
+// A challenge is an ordinary match state built by puzzles.js: same engine, same table, same
+// controls. Only the bookkeeping differs: no mulligan, no record, and a verdict instead of a result.
+function startPuzzle(id) {
+  const def = puzzleById(id);
+  if (!def) return false;
+  G.matchId++;
+  G.puzzle = def; G.pzEnded = false; G.pzVerdict = null; G.level = 'standard';
+  G.seed = 4242;
+  G.state = puzzleState(def);
+  Object.assign(G, { view: E.clone(G.state), busy: false, sel: null, log: [], names: {}, actions: [], resultShown: false, stats: newStats(), startedAt: performance.now(), endedAt: 0, tip: null });
+  resetTable();
+  remember(G.state);
+  settle();
+  return true;
+}
+const pzIndex = (def) => PUZZLES.indexOf(def);
+function nextUnsolved(from) {
+  const n = PUZZLES.length, i = from ? pzIndex(from) : -1;
+  for (let k = 1; k <= n; k++) { const p = PUZZLES[(i + k) % n]; if (!LIB.settings.puzzles[p.id] && p !== from) return p; }
+  return from ? PUZZLES[i + 1] || null : PUZZLES[0];
+}
+const stars = (n) => `<span class="pz-stars" role="img" aria-label="${T.levelStars(n)}">${'<i class="on"></i>'.repeat(n)}${'<i></i>'.repeat(3 - n)}</span>`;
+function openPuzzles() {
+  const done = LIB.settings.puzzles, solved = PUZZLES.filter((p) => done[p.id]).length;
+  const n = h('div', 'pz-list', `<h2>${T.puzzles}</h2><p class="pz-intro">${T.puzzlesIntro} <b>${T.puzzlesDone(solved, PUZZLES.length)}</b></p><ol></ol>
+    <div class="btn-row"><button type="button" class="btn primary" data-close>${T.close}</button></div>`);
+  const ol = n.querySelector('ol'), next = nextUnsolved(null);
+  PUZZLES.forEach((p, i) => {
+    const k = KEEPERS[p.keepers[0]];
+    const li = h('li', '');
+    const b = h('button', `pz-item crew-${k.crew}${done[p.id] ? ' done' : ''}`, `<span class="k-art">${keeperArt(k.id)}</span>
+      <span class="pz-body"><b>${i + 1}. ${p.title}</b><small>${T.goalKind[p.goal]} · ${k.name}</small></span>
+      ${stars(p.level)}<span class="pz-check" aria-hidden="true">${done[p.id] ? '✓' : ''}</span>`);
+    b.type = 'button';
+    b.dataset.puzzle = p.id;
+    b.setAttribute('aria-label', `${T.puzzleN(i + 1)}: ${p.title}. ${T.goalKind[p.goal]}. ${T.levelStars(p.level)}.${done[p.id] ? ' ' + T.solved + '.' : ''}`);
+    if (p === next) b.dataset.focus = '';
+    li.append(b); ol.append(li);
+  });
+  if (!n.querySelector('[data-focus]')) n.querySelector('[data-close]').dataset.focus = '';
+  n.onclick = (e) => {
+    const b = e.target.closest('[data-puzzle]');
+    if (b) { closeSheet(); startPuzzle(b.dataset.puzzle); return; }
+    if (e.target.closest('[data-close]')) closeSheet();
+  };
+  openSheet(n, { label: T.puzzles, cls: 'pz-sheet' });
+}
+function openHint() {
+  if (!G.puzzle) return;
+  const n = h('div', 'confirm pz-hint', `<h2>${T.hint}</h2><p></p><div class="btn-row"><button class="btn primary" data-close data-focus>${T.gotIt}</button></div>`);
+  n.querySelector('p').textContent = G.puzzle.hint;
+  n.querySelector('[data-close]').onclick = closeSheet;
+  openSheet(n, { cls: 'narrow', label: T.hint });
+}
+/** Close a challenge with its verdict. A solved one is remembered with the other settings. */
+function puzzleDone(verdict) {
+  const def = G.puzzle;
+  if (!def || G.pzVerdict) return;
+  G.pzVerdict = verdict;
+  G.busy = true; G.sel = null; G.resultShown = true;
+  G.endedAt = performance.now();
+  if (verdict === 'solved' && !LIB.settings.puzzles[def.id]) { LIB.settings.puzzles[def.id] = true; LIB.saveSettings(); }
+  render();
+  if (G.state.phase !== 'over') SND.cue(verdict === 'solved' ? 'win' : 'lose');
+  showPuzzleResult();
+}
+function showPuzzleResult() {
+  const def = G.puzzle, ok = G.pzVerdict === 'solved';
+  const done = PUZZLES.filter((p) => LIB.settings.puzzles[p.id]).length, all = done === PUZZLES.length;
+  const next = ok ? nextUnsolved(def) : null;
+  const n = h('div', `result pz-result ${ok ? 'win' : 'lose'} fresh`, `
+    <p class="pz-tag">${T.puzzleN(pzIndex(def) + 1)} · ${def.title} ${stars(def.level)}</p>
+    <h2>${ok ? T.solved : T.notSolved}</h2>
+    <p class="r-why">${ok ? (all ? T.allSolved : T.solvedLong) : T.failWhy[def.goal]}</p>
+    <p class="r-meta"><b>${T.goal}</b> ${def.brief}<br>${T.puzzlesDone(done, PUZZLES.length)}</p>
+    <div class="btn-col">${ok && next
+    ? `<button class="btn primary big" data-a="next" data-focus>${T.nextPuzzle}</button><div class="btn-row3"><button class="btn" data-a="again">${T.replay}</button><button class="btn" data-a="list">${T.allPuzzles}</button><button class="btn" data-a="home">${T.home}</button></div>`
+    : ok ? `<button class="btn primary big" data-a="list" data-focus>${T.allPuzzles}</button><div class="btn-row3"><button class="btn" data-a="again">${T.replay}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="home">${T.home}</button></div>`
+      : `<button class="btn primary big" data-a="again" data-focus>${T.tryAgain}</button><div class="btn-row3"><button class="btn" data-a="hint">${T.hint}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="list">${T.allPuzzles}</button></div>`}</div>`);
+  n.onclick = (e) => {
+    const act = e.target.dataset && e.target.dataset.a;
+    if (act === 'again') { closeSheet(); startPuzzle(def.id); }
+    if (act === 'next') { closeSheet(); startPuzzle(next.id); }
+    if (act === 'home') goHome();
+    if (act === 'list') { goHome(); openPuzzles(); }
+    if (act === 'review') openLedger(() => showPuzzleResult());
+    if (act === 'hint') {
+      const hn = h('div', 'confirm pz-hint', `<h2>${T.hint}</h2><p></p><div class="btn-row"><button class="btn" data-back>${T.back}</button><button class="btn primary" data-again data-focus>${T.tryAgain}</button></div>`);
+      hn.querySelector('p').textContent = def.hint;
+      hn.querySelector('[data-back]').onclick = () => showPuzzleResult();
+      hn.querySelector('[data-again]').onclick = () => { closeSheet(); startPuzzle(def.id); };
+      openSheet(hn, { cls: 'narrow', label: T.hint, dismiss: false });
+    }
+  };
+  openSheet(n, { dismiss: false, cls: 'narrow', label: ok ? T.solved : T.notSolved });
+}
+$('btn-pz-reset').onclick = () => { if (G.puzzle) startPuzzle(G.puzzle.id); };
+$('btn-pz-hint').onclick = () => openHint();
 
 function openMulligan() {
   const id = G.matchId, p = G.state.players[G.human];
@@ -270,6 +389,12 @@ function openMulligan() {
 /** Submit a human action. Rejected actions change nothing. */
 async function run(action) {
   if (G.busy || !G.state) return false;
+  if (G.puzzle && action.type === 'end') {
+    // A challenge is judged as the turn is handed over; only a survive goal plays on.
+    const verdict = judge(G.puzzle, G.state, 'end');
+    if (verdict) { SND.cue('tick'); puzzleDone(verdict); return true; }
+    G.pzEnded = true;
+  }
   const r = E.apply(G.state, action, { record: true });
   if (!r.ok) { deny(r.error); return false; }
   G.actions.push(action);
@@ -292,7 +417,7 @@ async function run(action) {
 const COACH = ['play', 'attack', 'rest', 'power', 'guard', 'end'];
 function coachTip(v) {
   const c = LIB.settings.coach;
-  if (c.done || AUTO) return null;
+  if (c.done || AUTO || G.puzzle) return null;
   const me = G.human, p = v.players[me], o = v.players[1 - me];
   const ready = p.board.some((m) => E.attackInfo(v, m.iid).ok);
   const playable = p.hand.some((x) => E.playInfo(v, me, x.iid).ok);
@@ -307,7 +432,7 @@ function coachTip(v) {
 }
 function learn(action) {
   const c = LIB.settings.coach;
-  if (c.done || AUTO) return;
+  if (c.done || AUTO || G.puzzle) return;
   const before = COACH.filter((k) => c[k]).length;
   if (action.type === 'play') c.play = true;
   if (action.type === 'power') c.power = true;
@@ -370,6 +495,14 @@ document.addEventListener('visibilitychange', () => {
 function settle() {
   const s = G.state;
   G.view = s;
+  if (G.puzzle) {
+    if (G.pzVerdict) { G.busy = true; render(); return; }
+    const verdict = s.phase === 'over' ? judge(G.puzzle, s, 'action') : s.active === G.human && G.pzEnded ? judge(G.puzzle, s, 'back') : null;
+    if (verdict) { puzzleDone(verdict); return; }
+    if (s.active !== G.human) { botLoop(); return; }
+    G.busy = false; render(); keyFocus();
+    return;
+  }
   if (s.phase === 'over') { G.busy = true; render(); showResult(); return; }
   if (s.active !== G.human || AUTO) { botLoop(); return; }
   G.busy = false;
@@ -386,13 +519,15 @@ async function botTurns(id) {
   G.busy = true;
   render();
   let n = 0;
-  while (s.phase === 'main' && (s.active !== G.human || AUTO)) {
+  const cfg = levelOf(G.level);
+  while (s.phase === 'main' && (s.active !== G.human || (AUTO && !G.puzzle))) {
     await sleep(400);
     if (id !== G.matchId) return;
     const seat = s.active;
     let a = { type: 'end' };
     // The search is bounded by node budgets and, here, by wall time; any failure falls back to End Turn.
-    if (n++ <= 60) { try { a = chooseAction(s, seat, { timeMs: 90, stats: G.ai }); } catch (err) { console.error('bot', err); } }
+    // (A challenge's reply is bounded by nodes alone, so it is the same on every device.)
+    if (n++ <= 60) { try { a = chooseAction(s, seat, { level: G.level, timeMs: G.puzzle ? 0 : cfg.time, stats: G.ai }); } catch (err) { console.error('bot', err); } }
     if (a.type === 'attack') {
       setStatus('intent', T.intent(cap(nameOf(a.source)), nameOf(a.target)));
       await sleep(340);
@@ -453,7 +588,7 @@ function tally(ev) {
     case 'armor': st[ev.pl].mended += ev.n; break;
     case 'over':
       G.endedAt = performance.now();
-      if (!AUTO) {
+      if (!AUTO && !G.puzzle) {
         const r = LIB.settings.record;
         r[ev.winner === 'draw' ? 'd' : ev.winner === G.human ? 'w' : 'l']++;
         LIB.saveSettings();
@@ -988,13 +1123,13 @@ function sync(container, items, key, make, update) {
 
 /** Write markup only when it changed, so idle renders do not rebuild subtrees. */
 function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
-function setStatus(kind, text, tip = '') {
+function setStatus(kind, text, tip = '', label = T.tip) {
   const s = $('status');
   if (s.dataset.kind === kind && s.dataset.text === text + tip) return;
   s.dataset.kind = kind; s.dataset.text = text + tip;
   const ico = { your: '◆', think: '…', resolve: '⟳', target: '◎', intent: '⚔', over: '■' }[kind] || '';
   s.classList.toggle('has-tip', !!tip);
-  s.innerHTML = `<i aria-hidden="true">${ico}</i> ${text}${tip ? `<span class="coach"><b>${T.tip}</b> ${tip}</span>` : ''}`;
+  s.innerHTML = `<i aria-hidden="true">${ico}</i> ${text}${tip ? `<span class="coach"><b>${label}</b> ${tip}</span>` : ''}`;
   const rp = $('rail-phase');
   rp.dataset.kind = kind;
   rp.innerHTML = `<i aria-hidden="true">${ico}</i><b>${T.phase[kind] || ''}</b><span>${text}</span>`;
@@ -1122,12 +1257,15 @@ function render() {
   // the tip in force is kept while a card or attacker is selected, so acting on it can retire it
   if (!canAct) G.tip = null; else if (!sel && !drag) G.tip = coachTip(v);
   $('btn-cancel').hidden = !sel;
-  if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
+  const pz = G.puzzle;
+  if (pz && G.pzVerdict) setStatus('over', G.pzVerdict === 'solved' ? T.solved : T.notSolved);
+  else if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
   else if (v.phase === 'mulligan') setStatus('resolve', T.mulliganTitle);
   else if (drag && drag.mode !== 'aim') setStatus('target', drag.over ? (drag.mode === 'place' ? T.dropSlot : T.dropPlay) : T.dropCancel);
   else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : sel.hint || T.chooseTarget);
-  else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', T.thinking); }
+  else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', pz ? T.enemyReplies : T.thinking); }
   else if (G.busy) setStatus('resolve', T.resolving);
+  else if (pz) setStatus('your', pz.title, pz.brief, T.goal);
   else setStatus('your', `${T.yourTurn} · ${T.turnN(v.turn)}`, G.tip ? T.tips[G.tip] : '');
   renderGaps();
   if (!sel || sel.mode !== 'target') aim.focusEl = null;
@@ -1713,7 +1851,7 @@ function openMenu() {
     <button class="btn sound-row" type="button" data-sound="text"></button>
     <button class="btn" type="button" data-speed></button>
     <button class="btn" data-a="help">${T.howTo}</button>
-    <button class="btn danger" data-a="concede">${T.concede}</button>
+    ${G.puzzle ? `<button class="btn" data-a="pz-hint">${T.hint}</button><button class="btn" data-a="pz-reset">${T.resetLong}</button><button class="btn" data-a="pz-list">${T.allPuzzles}</button>` : `<button class="btn danger" data-a="concede">${T.concede}</button>`}
     <button class="btn" data-a="leave">${T.leave}</button>
     <button class="btn primary" data-a="close" data-focus>${T.close}</button>`);
   n.onclick = (e) => {
@@ -1722,12 +1860,15 @@ function openMenu() {
     closeSheet();
     if (a === 'ledger') openLedger();
     if (a === 'help') openHelp();
+    if (a === 'pz-hint') openHint();
+    if (a === 'pz-reset' && G.puzzle) startPuzzle(G.puzzle.id);
+    if (a === 'pz-list') { goHome(); openPuzzles(); }
     if (a === 'concede') {
       if (!G.state || G.state.phase === 'over') return;
       confirmSheet(T.concedeAsk, T.concede, concede);
     }
     if (a === 'leave') {
-      if (!G.state || G.state.phase === 'over') goHome();
+      if (!G.state || G.state.phase === 'over' || G.puzzle) goHome();
       else confirmSheet(T.leaveAsk, T.leave, goHome);
     }
   };
@@ -1763,6 +1904,7 @@ function openLedger(back) {
 }
 const clock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 function showResult() {
+  if (G.puzzle) { showPuzzleResult(); return; }
   const s = G.state, me = G.human;
   const first = !G.resultShown;
   G.resultShown = true;
@@ -1779,7 +1921,7 @@ function showResult() {
     <div class="r-vs"><span class="k-big crew-${a.crew} ${key === 'lose' || key === 'draw' ? 'out' : ''}">${keeperArt(a.id)}</span><span class="r-x">vs</span><span class="k-big crew-${b.crew} ${key === 'win' || key === 'draw' ? 'out' : ''}">${keeperArt(b.id)}</span></div>
     <h2>${key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw}</h2>
     <p class="r-why">${T.resultReason[s.reason][key]}</p>
-    <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${T.duration(s.turn, clock((G.endedAt || performance.now()) - G.startedAt))} · ${T.finalHealth(Math.max(s.players[me].hero.hp, 0), Math.max(s.players[1 - me].hero.hp, 0))}</p>
+    <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${T.skillLine(T.skills[G.level][0])} · ${T.duration(s.turn, clock((G.endedAt || performance.now()) - G.startedAt))} · ${T.finalHealth(Math.max(s.players[me].hero.hp, 0), Math.max(s.players[1 - me].hero.hp, 0))}</p>
     <table class="r-stats"><caption>${T.statsTitle}</caption>
       <thead><tr><th scope="col">${T.you}</th><td></td><th scope="col">${T.opp}</th></tr></thead>
       <tbody>${rows}</tbody></table>
@@ -1817,3 +1959,4 @@ initDeckUi({ lib: LIB, startMatch, goHome, renderHome });
 showScreen('home');
 renderHome();
 if (AUTO) startMatch();
+else if (puzzleById(params.get('puzzle'))) startPuzzle(params.get('puzzle'));

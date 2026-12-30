@@ -9,6 +9,24 @@ const UNKNOWN = 'N05'; // placeholder identity for hidden cards; never inspected
 
 export const SEARCH = { width: 10, depth: 5, nodes: 2600, lethalNodes: 5000, lethalDepth: 12, replies: 6 };
 
+// Three opponents on the same search and the same public information. None of them gets extra
+// mana, health, cards or knowledge: they differ only in how far they look and how carefully.
+//   casual   looks two actions ahead, skips the reply check, misses long lethal lines and now and
+//            then (seeded) settles for its second choice.
+//   standard is the search described above.
+//   expert   looks wider and deeper, plays out a searched reply for more candidate lines, weighs
+//            the area spells its opponent's crew is known to own, and plays its best few lines
+//            forward against seeded guesses at the hidden hand (see playouts below).
+export const LEVELS = Object.freeze({
+  casual: Object.freeze({ width: 3, depth: 2, nodes: 400, lethalNodes: 250, lethalDepth: 3, replies: 0, slip: 0.3, time: 50 }),
+  standard: Object.freeze({ ...SEARCH, slip: 0, time: 90 }),
+  expert: Object.freeze({ width: 14, depth: 6, nodes: 5000, lethalNodes: 14000, lethalDepth: 14, replies: 8, slip: 0, deepReply: true, sweepAware: true, lines: 5, samples: 4, turns: 3, blend: 1, time: 260 }),
+});
+// The quick policy both sides follow inside an expert playout.
+const ROLLOUT = Object.freeze({ width: 3, depth: 3, nodes: 260, lethalNodes: 300, lethalDepth: 5, replies: 0, slip: 0 });
+export const LEVEL_IDS = Object.freeze(Object.keys(LEVELS));
+export const levelOf = (id) => (id === 'rollout' ? ROLLOUT : LEVELS[id] || LEVELS.standard);
+
 function localRng(seed) {
   let a = seed | 0;
   return () => {
@@ -140,9 +158,10 @@ function hiddenReach(o) {
  * The reply already visible on the table: the other side's attacks and power, chosen greedily
  * by their own evaluation. Cards in their hand are unknown and are not played.
  */
-export function simulateReply(leaf, me) {
+export function simulateReply(leaf, me, deep = false) {
   const c = clone(leaf), foe = other(me);
   if (!apply(c, { type: 'end' }).ok) return c;
+  if (deep && c.phase === 'main') return bestReply(c, foe);
   for (let step = 0; step < 8 && c.phase === 'main' && c.active === foe; step++) {
     let best = null, bestV = evaluate(c, foe, null) + 0.01;
     for (const a of legalActions(c, { compact: true })) {
@@ -156,6 +175,111 @@ export function simulateReply(leaf, me) {
     Object.assign(c, best);
   }
   return c;
+}
+/** The same visible reply, searched instead of taken greedily: a small beam over attacks and the power. */
+function bestReply(start, foe) {
+  let best = start, bestV = evaluate(start, foe, null) + 0.01;
+  let beam = [start];
+  const seen = new Set();
+  for (let depth = 0; depth < 6 && beam.length; depth++) {
+    const next = [];
+    for (const st of beam) {
+      const tried = new Set();
+      for (const a of legalActions(st, { compact: true })) {
+        if (a.type !== 'attack' && a.type !== 'power') continue;
+        const n = clone(st);
+        if (!apply(n, a).ok) continue;
+        if (n.phase === 'over') { if (n.winner === foe) return n; continue; }
+        const k = boardKey(n);
+        if (tried.has(k) || seen.has(k)) continue;
+        tried.add(k); seen.add(k);
+        const v = evaluate(n, foe, null);
+        if (v > bestV) { bestV = v; best = n; }
+        next.push({ n, v });
+      }
+    }
+    next.sort((x, y) => y.v - x.v);
+    beam = next.slice(0, 4).map((x) => x.n);
+  }
+  return best;
+}
+// ---------- expert playouts ----------
+/** Cards a keeper could be holding: anything legal for the crew. The list itself stays unknown. */
+const POOLS = {};
+function poolFor(keeper) {
+  if (!POOLS[keeper]) {
+    const crew = KEEPERS[keeper].crew;
+    POOLS[keeper] = Object.values(CARDS).filter((c) => !c.generated && (c.crew === 'common' || c.crew === crew)).map((c) => c.id);
+  }
+  return POOLS[keeper];
+}
+/**
+ * Play the best few end-of-turn positions forward for a few turns, both sides following a quick
+ * policy, against several seeded guesses at the hidden cards, and return the first action of the
+ * line that fares best on average. The guesses come from the crew's whole card pool: the real
+ * hand and deck order are never read. The same guesses are used for every line, so the lines
+ * are compared on equal luck. Returns null when the clock runs out before the comparison is fair.
+ */
+function playouts(real, pl, root, leaves, best, cfg, deadline, stats) {
+  const foe = other(pl);
+  const cands = [], firsts = new Set();
+  const sig = (a) => `${a.type}|${a.card || ''}|${a.source || ''}|${a.target || ''}`;
+  const ordered = leaves.slice().sort((x, y) => (y.rv ?? y.v - 50) - (x.rv ?? x.v - 50));
+  // the line already chosen goes first, then the best position behind each different opening
+  const mine = ordered.find((l) => sig(l.first) === sig(best));
+  for (const l of [mine, ...ordered]) {
+    if (!l || firsts.has(sig(l.first))) continue;
+    firsts.add(sig(l.first)); cands.push(l);
+    if (cands.length >= cfg.lines) break;
+  }
+  if (cands.length < 2) return null;
+  const pool = poolFor(real.players[foe].keeper);
+  const totals = cands.map(() => 0);
+  for (let k = 0; k < cfg.samples; k++) {
+    for (let i = 0; i < cands.length; i++) {
+      if (now() > deadline) { stats.cut = true; return null; }
+      const r = localRng((real.seed ^ (real.turn * 92821)) + k * 7907 + 17);
+      const c = clone(cands[i].s);
+      for (const card of c.players[foe].hand) if (card.id === UNKNOWN) card.id = pool[Math.floor(r() * pool.length)];
+      for (const card of c.players[foe].deck) card.id = pool[Math.floor(r() * pool.length)];
+      c.seed = (c.seed + k * 131) | 0;
+      let v;
+      if (!apply(c, { type: 'end' }).ok) v = evaluate(c, pl, null);
+      else {
+        let turns = 0, steps = 0, seat = c.active;
+        while (c.phase === 'main' && turns < cfg.turns && steps++ < 90) {
+          const a = chooseAction(c, c.active, { level: 'rollout' });
+          if (!apply(c, a).ok) break;
+          if (c.active !== seat) { seat = c.active; turns++; }
+        }
+        v = evaluate(c, pl, null, c.active === pl);
+      }
+      totals[i] += Math.max(-400, Math.min(400, v));
+    }
+  }
+  const blend = cfg.blend || 0;
+  const final = totals.map((t, i) => t / cfg.samples + blend * (cands[i].rv ?? cands[i].v));
+  let top = 0;
+  for (let i = 1; i < cands.length; i++) if (final[i] > final[top] + 1e-9) top = i;
+  stats.playouts = cands.length * cfg.samples;
+  return cands[top].first;
+}
+
+const boardKey = (s) => s.players.map((p) => `${p.hero.hp}.${p.hero.armor}.${+p.powerUsed}:` + p.board.map((m) => `${m.id}.${m.atk}.${m.hp}.${+m.guard}${+m.shell}${+m.attacked}`).join()).join('|');
+
+/**
+ * Expert only. Both crews own a spell that deals 2 to a whole row (Kiln Spill, Sluice Gate), and
+ * that is public knowledge from the keeper alone. With cards in the other hand and the mana to
+ * cast one, a row of small bodies is worth less than it looks.
+ */
+export function sweepRisk(s, me) {
+  const p = s.players[me], o = s.players[other(me)];
+  const need = o.keeper === 'iva' ? 3 : 4;
+  if (!o.hand.length || Math.min(10, o.maxMana + 1) < need) return 0;
+  let soft = 0, lost = 0;
+  for (const m of p.board) if (m.hp <= 2 && !m.shell) { soft++; lost += minionValue(m); }
+  if (soft < 3) return 0;
+  return lost * Math.min(0.3, 0.08 * o.hand.length);
 }
 
 const snapshot = (s, pl) => ({ hand: new Set(s.players[pl].hand.map((c) => c.iid)), deck: s.players[pl].deck.length });
@@ -220,7 +344,7 @@ const lethalUseful = (s, pl, a) => {
 };
 
 /** Depth-first search for a sequence that wins this turn. Returns its first action or null. */
-export function findLethal(s, pl, root, budget = SEARCH.lethalNodes, deadline = Infinity) {
+export function findLethal(s, pl, root, budget = SEARCH.lethalNodes, deadline = Infinity, maxDepth = SEARCH.lethalDepth) {
   const foe = s.players[other(pl)];
   if (reach(s, pl, root) < foe.hero.hp + foe.hero.armor) return null;
   const seen = new Set();
@@ -232,7 +356,7 @@ export function findLethal(s, pl, root, budget = SEARCH.lethalNodes, deadline = 
   };
   const dfs = (st, depth) => {
     const f = st.players[other(pl)].hero;
-    if (depth >= SEARCH.lethalDepth || reach(st, pl, root) < f.hp + f.armor) return false;
+    if (depth >= maxDepth || reach(st, pl, root) < f.hp + f.armor) return false;
     const acts = options(st, pl, root).filter((a) => lethalUseful(st, pl, a));
     // buffs and removal first, then the biggest swings at the keeper last so they benefit
     acts.sort((a, b) => face(st, a) - face(st, b));
@@ -268,27 +392,30 @@ function promise(s, pl) {
  * opts.timeMs caps wall time (the UI passes one); the node budgets keep tests deterministic.
  */
 export function chooseAction(real, pl = real.active, opts = {}) {
+  const cfg = { ...levelOf(opts.level), ...(opts.tune || {}) };
+  if (opts.replies !== undefined) cfg.replies = opts.replies;
   const s = viewFor(real, pl);
   const root = snapshot(s, pl);
   const deadline = opts.timeMs ? now() + opts.timeMs : Infinity;
   const stats = opts.stats || {};
-  stats.nodes = 0; stats.lethal = false; stats.cut = false;
+  stats.nodes = 0; stats.lethal = false; stats.cut = false; stats.slip = false; stats.playouts = 0;
 
-  const kill = findLethal(s, pl, root, SEARCH.lethalNodes, deadline);
+  const kill = findLethal(s, pl, root, cfg.lethalNodes, deadline, cfg.lethalDepth);
   if (kill) { stats.lethal = true; return kill; }
 
   const noise = localRng((real.seed ^ (real.turn * 31337)) + real.players[pl].hand.length * 97 + real.players[pl].mana * 13);
-  const pass = evaluate(s, pl, root);
+  const score = (st) => evaluate(st, pl, root) - (cfg.sweepAware ? sweepRisk(st, pl) : 0);
+  const pass = score(s);
   let best = { type: 'end' }, bestV = pass + 0.05;
   const leaves = [{ s, first: best, v: bestV }];
   let beam = [{ s, first: null }];
   const seen = new Set([stateKey(s, pl, root)]);
   search:
-  for (let depth = 0; depth < SEARCH.depth && beam.length; depth++) {
+  for (let depth = 0; depth < cfg.depth && beam.length; depth++) {
     const next = [];
     for (const node of beam) {
       for (const a of options(node.s, pl, root)) {
-        if (++stats.nodes > SEARCH.nodes || (stats.nodes % 32 === 0 && now() > deadline)) { stats.cut = true; break search; }
+        if (++stats.nodes > cfg.nodes || (stats.nodes % 32 === 0 && now() > deadline)) { stats.cut = true; break search; }
         const c = clone(node.s);
         if (!apply(c, a).ok) continue;
         const first = node.first || a;
@@ -300,27 +427,41 @@ export function chooseAction(real, pl = real.active, opts = {}) {
         if (seen.has(k)) continue;
         seen.add(k);
         // seeded jitter far below any real difference: equal lines are chosen consistently per position
-        const v = evaluate(c, pl, root) + noise() * 0.02 - depth * 0.004;
+        const v = score(c) + noise() * 0.02 - depth * 0.004;
         if (v > bestV) { bestV = v; best = first; }
         leaves.push({ s: c, first, v });
         next.push({ s: c, first, rank: v + promise(c, pl) });
       }
     }
     next.sort((x, y) => y.rank - x.rank);
-    beam = next.slice(0, SEARCH.width);
+    beam = next.slice(0, cfg.width);
   }
   // Second opinion on the strongest lines: play out the reply that is already on the table
   // and keep the line that looks best afterwards.
-  const k = opts.replies ?? SEARCH.replies;
+  const k = cfg.replies;
   if (k > 0 && leaves.length > 1) {
     leaves.sort((x, y) => y.v - x.v);
     let top = -Infinity;
     for (const leaf of leaves.slice(0, k)) {
       if (now() > deadline) { stats.cut = true; break; }
-      const after = simulateReply(leaf.s, pl);
-      const v = evaluate(after, pl, root, true) + leaf.v * 0.25;
+      const after = simulateReply(leaf.s, pl, cfg.deepReply);
+      const v = evaluate(after, pl, root, true) - (cfg.sweepAware ? sweepRisk(leaf.s, pl) : 0) + leaf.v * 0.25;
+      leaf.rv = v;
       if (v > top) { top = v; best = leaf.first; }
     }
+  }
+  // Expert: play the strongest few lines forward against hands the opponent might hold.
+  if (cfg.lines && leaves.length > 1) {
+    const pick = playouts(real, pl, root, leaves, best, cfg, deadline, stats);
+    if (pick) best = pick;
+  }
+  // A casual opponent sometimes settles for its second idea: the best line that opens differently.
+  // Seeded by the position, so the same match replays the same way.
+  if (cfg.slip > 0 && noise() < cfg.slip) {
+    const sameFirst = (a, b) => a.type === b.type && a.card === b.card && a.source === b.source && a.target === b.target;
+    let alt = null, altV = -Infinity;
+    for (const leaf of leaves) if (!sameFirst(leaf.first, best) && leaf.v > altV) { altV = leaf.v; alt = leaf.first; }
+    if (alt) { stats.slip = true; return alt; }
   }
   return best;
 }

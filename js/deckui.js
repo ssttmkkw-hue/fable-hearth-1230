@@ -1,6 +1,7 @@
 // Home matchup sheet, deck shelf and deck editor. All deck rules come from decks.js.
 import { CARDS, KEEPERS } from './cards.js';
 import * as D from './decks.js';
+import { analyze } from './insight.js';
 import { T, ADD_REASONS, KW_LABEL } from './strings.js';
 import { keeperArt, ICON } from './art.js';
 import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSheet, confirmSheet, toast, showScreen, sheetOpen } from './dom.js';
@@ -13,12 +14,20 @@ const otherKeeper = (id) => KEEPERS[id === 'iva' ? 'oru' : 'iva'];
 // ---------- shared bits ----------
 function badges(deck) {
   const p = D.deckProblems(deck), out = [];
-  if (deck.preset) out.push(`<span class="badge starter">${T.starter}</span>`);
+  if (deck.recipe) out.push(`<span class="badge recipe">${T.recipe}</span>`);
+  else if (deck.preset) out.push(`<span class="badge starter">${T.starter}</span>`);
   if (!p.valid) out.push(`<span class="badge draft">${T.draft} ${p.total}/24</span>`);
   if (lib().selection.deck === deck.id) out.push(`<span class="badge use">${T.inUse}</span>`);
   return out.join('');
 }
 const metaLine = (deck) => { const k = KEEPERS[deck.keeper]; return `${k.name} · ${k.crewName} crew`; };
+/** The plan in two words: fixed for starters and recipes, read from the cards for everything else. */
+function styleLabel(deck) {
+  if (deck.style) return deck.style;
+  const a = analyze(deck);
+  return a.total >= 10 ? `${KEEPERS[deck.keeper].crewName} ${T.styleOf[a.style].toLowerCase()}` : '';
+}
+const styleBadge = (deck) => { const t = styleLabel(deck); return t ? `<span class="badge style">${t}</span>` : ''; };
 function summary(deck) {
   const hi = D.histogram(deck);
   return deck.blurb || T.minionsSpells(hi.minions, hi.spells);
@@ -69,12 +78,15 @@ export function openMatchup() {
     </section>
     <h3 id="mu-opp-label">${T.opponent}</h3>
     <div class="mu-opps" role="radiogroup" aria-labelledby="mu-opp-label"></div>
+    <h3 id="mu-skill-label">${T.skill}</h3>
+    <div class="mu-skills" role="radiogroup" aria-labelledby="mu-skill-label">${D.SKILLS.map((id) => `<button type="button" class="mu-skill" role="radio" data-skill="${id}" aria-checked="${l.settings.level === id}">${T.skills[id][0]}</button>`).join('')}</div>
+    <p class="mu-skill-note" id="mu-skill-note" aria-live="polite"></p>
     <p class="mu-rule">${T.firstRule}</p>
     <div class="btn-row"><button type="button" class="btn" data-a="close">${T.close}</button><button type="button" class="btn primary big" data-a="start" data-focus>${T.start}</button></div>`);
   const list = n.querySelector('.mu-opps');
   const auto = l.get(k.id === 'iva' ? 'preset-oru' : 'preset-iva');
   const options = [{ id: D.AUTO, deck: auto, title: T.autoOpp, sub: `${KEEPERS[auto.keeper].name} · ${auto.name}. ${T.autoOppHint}` },
-    ...l.all().filter(D.isValid).map((d) => ({ id: d.id, deck: d, title: d.name, sub: metaLine(d) + (d.preset ? ` · ${T.starter}` : '') }))];
+    ...l.catalog().filter(D.isValid).map((d) => ({ id: d.id, deck: d, title: d.name, sub: [metaLine(d), styleLabel(d), d.recipe ? T.recipe : d.preset ? T.starter : ''].filter(Boolean).join(' · ') }))];
   for (const o of options) {
     const ok = KEEPERS[o.deck.keeper];
     const b = h('button', `mu-opp crew-${ok.crew}`, `<span class="k-art">${keeperArt(ok.id)}</span><span class="mu-o-body"><b>${esc(o.title)}</b><small>${esc(o.sub)}</small>${o.id !== D.AUTO && ok.id === k.id ? `<span class="badge">${T.mirror}</span>` : ''}</span><i class="radio" aria-hidden="true"></i>`);
@@ -84,7 +96,17 @@ export function openMatchup() {
     b.dataset.opp = o.id;
     list.append(b);
   }
+  const note = n.querySelector('#mu-skill-note');
+  const showSkill = () => { note.textContent = `${T.skills[l.settings.level][1]} ${T.skillFair}`; };
+  showSkill();
   n.onclick = (e) => {
+    const skill = e.target.closest('[data-skill]');
+    if (skill) {
+      l.settings.level = skill.dataset.skill; l.saveSettings(); afterWrite(); ctx.renderHome();
+      for (const b of n.querySelectorAll('[data-skill]')) b.setAttribute('aria-checked', String(b === skill));
+      showSkill();
+      return;
+    }
     const opp = e.target.closest('[data-opp]');
     if (opp) {
       l.select(null, opp.dataset.opp); afterWrite();
@@ -105,9 +127,9 @@ function openDeckPicker() {
   const l = lib();
   const n = h('div', 'picker', `<h2>${T.chooseDeck}</h2><div class="pick-list"></div><div class="btn-row"><button type="button" class="btn" data-a="shelf">${T.decks}</button><button type="button" class="btn primary" data-a="back" data-focus>${T.back}</button></div>`);
   const list = n.querySelector('.pick-list');
-  for (const d of l.all()) {
+  for (const d of l.catalog()) {
     const k = KEEPERS[d.keeper], p = D.deckProblems(d);
-    const b = h('button', `pick crew-${k.crew}`, `<span class="k-art">${keeperArt(k.id)}</span><span class="pick-body"><b>${esc(d.name)}</b><small>${metaLine(d)}</small><span class="badges">${badges(d)}</span></span>${curveHtml(D.histogram(d), 'mini')}`);
+    const b = h('button', `pick crew-${k.crew}`, `<span class="k-art">${keeperArt(k.id)}</span><span class="pick-body"><b>${esc(d.name)}</b><small>${[metaLine(d), styleLabel(d)].filter(Boolean).join(' · ')}</small><span class="badges">${badges(d)}</span></span>${curveHtml(D.histogram(d), 'mini')}`);
     b.type = 'button';
     b.dataset.deck = d.id;
     if (!p.valid) b.setAttribute('aria-disabled', 'true');
@@ -142,27 +164,29 @@ function renderShelf() {
   $('decks-title').textContent = T.decks;
   $('decks-new').textContent = T.newDeck;
   renderNotice($('decks-notice'));
-  const shelf = $('shelf');
-  shelf.replaceChildren();
-  for (const d of l.all()) {
+  $('recipes-title').textContent = T.recipes;
+  $('recipes-hint').textContent = T.recipesHint;
+  const shelf = $('shelf'), recipes = $('recipes');
+  shelf.replaceChildren(); recipes.replaceChildren();
+  for (const d of l.catalog()) {
     const k = KEEPERS[d.keeper], p = D.deckProblems(d), hi = D.histogram(d);
-    const card = h('article', `shelf-card crew-${k.crew}${l.selection.deck === d.id ? ' selected' : ''}`, `
+    const card = h('article', `${d.recipe ? 'recipe-card' : 'shelf-card'} crew-${k.crew}${l.selection.deck === d.id ? ' selected' : ''}`, `
       <span class="k-art">${keeperArt(k.id)}</span>
       <div class="s-body">
         <h2>${esc(d.name)}</h2>
-        <p class="s-meta">${metaLine(d)} <span class="badges">${badges(d)}</span></p>
+        <p class="s-meta">${metaLine(d)} <span class="badges">${styleBadge(d)}${badges(d)}</span></p>
         <p class="s-sum">${esc(d.blurb || '')}${d.blurb ? '' : (p.valid ? T.deckLegal : p.missing > 0 ? T.needMore(p.missing) : T.deckInvalid)}</p>
       </div>
       <div class="s-curve">${curveHtml(hi)}<small>${T.minionsSpells(hi.minions, hi.spells)}</small></div>
       <div class="s-actions">
         <button type="button" class="btn primary" data-a="play" ${p.valid ? '' : 'aria-disabled="true"'}>${T.play}</button>
-        <button type="button" class="btn" data-a="edit">${d.preset ? T.editCopy : T.edit}</button>
-        <button type="button" class="btn quiet" data-a="dup">${T.duplicate}</button>
+        <button type="button" class="btn" data-a="edit">${d.recipe ? T.copyEdit : d.preset ? T.editCopy : T.edit}</button>
+        ${d.recipe ? '' : `<button type="button" class="btn quiet" data-a="dup">${T.duplicate}</button>`}
         ${d.preset ? '' : `<button type="button" class="btn quiet" data-a="rename">${T.rename}</button><button type="button" class="btn quiet danger-text" data-a="del">${T.del}</button>`}
       </div>`);
     card.dataset.deck = d.id;
     card.setAttribute('aria-label', d.name);
-    shelf.append(card);
+    (d.recipe ? recipes : shelf).append(card);
   }
 }
 function shelfAction(a, id) {
@@ -231,8 +255,8 @@ export function openEditor(src) {
   const l = lib();
   if (!src.id || src.preset) {
     if (l.saved.length >= D.MAX_DECKS) { toast(T.deckLimit); return; }
-    const names = new Set(l.all().map((d) => d.name.toLowerCase()));
-    let name = src.preset ? D.uniqueName(src.name, l.all()) : `${KEEPERS[src.keeper].name} deck`;
+    const names = new Set(l.catalog().map((d) => d.name.toLowerCase()));
+    let name = src.preset ? D.uniqueName(src.name, l.catalog()) : `${KEEPERS[src.keeper].name} deck`;
     for (let i = 2; !src.preset && names.has(name.toLowerCase()); i++) name = `${KEEPERS[src.keeper].name} deck ${i}`;
     Ed.deck = { id: '', name, keeper: src.keeper, cards: { ...(src.cards || {}) } };
     Ed.isNew = true; Ed.fromPreset = !!src.preset;
@@ -395,6 +419,7 @@ function renderPanel() {
   $('ed-scrim').hidden = !Ed.drawer;
   const [kind, text] = statusLine(p);
   $('ed-stats').innerHTML = `${curveHtml(hi)}<div class="ed-sum"><p class="totals">${T.minionsSpells(hi.minions, hi.spells)}</p><p class="ed-status ${kind}" role="status">${text}</p></div>`;
+  renderAdvice();
   const rows = $('ed-rows');
   const top = rows.scrollTop;
   rows.replaceChildren();
@@ -410,6 +435,17 @@ function renderPanel() {
   const play = $('ed-play');
   play.textContent = T.playDeck;
   play.setAttribute('aria-disabled', String(!p.valid));
+}
+/** What the list is trying to do and what it lacks, recomputed on every change. */
+function renderAdvice() {
+  const a = analyze(Ed.deck), k = edKeeper();
+  const warns = a.notes.filter((n) => n.kind === 'warn').length;
+  const label = a.total >= 10 ? `${k.crewName} ${T.styleOf[a.style].toLowerCase()}` : '';
+  $('ed-advice-sum').innerHTML = `<span>${T.advice}</span>${label ? `<span class="badge style">${label}</span>` : ''}${a.total >= 10 ? `<span class="adv-n${warns ? '' : ' ok'}" aria-label="${warns} warning${warns === 1 ? '' : 's'}">${warns || '✓'}</span>` : ''}`;
+  const roles = Object.keys(T.roleName).map((r) => `<li class="${a.counts[r] ? '' : 'nil'}">${T.roleName[r]}<b>${a.counts[r]}</b></li>`).join('');
+  const notes = a.notes.map((n) => `<li class="${n.kind}"><b>${T.adviceKind[n.kind]}</b>${T.adviceText[n.code](n)}${n.cards && n.cards.length
+    ? `<span class="adv-try">${T.tryCards}: ${n.cards.slice(0, 3).map((id) => `<button type="button" data-open="${id}">${CARDS[id].name}</button>`).join('')}</span>` : ''}</li>`).join('');
+  $('ed-advice-body').innerHTML = (a.total >= 10 ? `<p class="adv-why"><b>${T.styleOf[a.style]}.</b> ${T.styleWhy[a.style]} ${T.avgCost(a.avg)}.</p><ul class="adv-roles">${roles}</ul>` : '') + `<ul class="adv-notes">${notes}</ul>`;
 }
 function deckChanged(bumpId) {
   renderHead(); refreshTiles(); renderPanel();
@@ -512,7 +548,7 @@ function clearFilter(group, val) {
 function wire() {
   $('decks-back').onclick = () => ctx.goHome();
   $('decks-new').onclick = newDeck;
-  $('shelf').addEventListener('click', (e) => {
+  for (const id of ['shelf', 'recipes']) $(id).addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
     if (b) shelfAction(b.dataset.a, b.closest('[data-deck]').dataset.deck);
   });
@@ -549,6 +585,7 @@ function wire() {
     const again = $('ed-rows').querySelector(`[data-${key}="${card}"]`) || $('ed-rows').querySelector('button') || $('ed-handle');
     again.focus({ preventScroll: true });
   });
+  $('ed-advice-body').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) inspectCollection(b.dataset.open); });
   $('ed-handle').onclick = () => setDrawer(!Ed.drawer);
   $('ed-scrim').onclick = () => setDrawer(false);
   $('ed-keeper').onclick = changeKeeper;

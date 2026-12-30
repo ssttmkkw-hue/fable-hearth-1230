@@ -1,6 +1,6 @@
 // Deck model, validation and storage. No DOM: the storage object is injected so
 // node tests can drive corrupt data and blocked writes.
-import { CARDS, COLLECTIBLE, KEEPERS, PRESETS } from './cards.js';
+import { CARDS, COLLECTIBLE, KEEPERS, PRESETS, RECIPES, STYLES } from './cards.js';
 
 export const DECKS_KEY = 'windharbor.decks.v1';
 export const SETTINGS_KEY = 'windharbor.settings.v1';
@@ -20,9 +20,13 @@ function toCounts(list) {
 }
 /** The two immutable starters in storage shape. Always rebuilt from card data, never read from disk. */
 export function presetDecks() {
-  return Object.values(PRESETS).map((p) => ({ id: p.id, name: p.name, keeper: p.keeper, cards: toCounts(p.cards), preset: true, blurb: p.blurb }));
+  return Object.values(PRESETS).map((p) => ({ id: p.id, name: p.name, keeper: p.keeper, cards: toCounts(p.cards), preset: true, blurb: p.blurb, style: STYLES[p.id] }));
 }
-export const isPresetId = (id) => Object.prototype.hasOwnProperty.call(PRESETS, id);
+/** The sample lists, in the same shape. Immutable like the starters: editing one opens a copy. */
+export function recipeDecks() {
+  return Object.values(RECIPES).map((p) => ({ id: p.id, name: p.name, keeper: p.keeper, cards: toCounts(p.cards), preset: true, recipe: true, blurb: p.blurb, style: p.style }));
+}
+export const isPresetId = (id) => Object.prototype.hasOwnProperty.call(PRESETS, id) || Object.prototype.hasOwnProperty.call(RECIPES, id);
 
 export const countCards = (deck) => Object.values(deck.cards).reduce((n, c) => n + c, 0);
 /** Card IDs with duplicates, cost then name. */
@@ -145,7 +149,7 @@ export function parseLibrary(text) {
   let data;
   try { data = JSON.parse(text); } catch { out.warning = 'corrupt'; return out; }
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.version !== 1 || !Array.isArray(data.decks)) { out.warning = 'corrupt'; return out; }
-  const taken = new Set(Object.keys(PRESETS));
+  const taken = new Set([...Object.keys(PRESETS), ...Object.keys(RECIPES)]);
   for (const raw of data.decks.slice(0, MAX_DECKS * 2)) {
     const r = sanitizeDeck(raw);
     if (!r || out.decks.length >= MAX_DECKS) { out.warning = 'repaired'; continue; }
@@ -164,8 +168,10 @@ export function parseLibrary(text) {
 
 /** Steps of the first-game guidance. `done` ends it for good. */
 export const COACH_KEYS = Object.freeze(['play', 'attack', 'rest', 'power', 'guard', 'end', 'done']);
+/** Opponent skill levels (the search settings live in ai.js). */
+export const SKILLS = Object.freeze(['casual', 'standard', 'expert']);
 export function parseSettings(text) {
-  const out = { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 } };
+  const out = { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 }, level: 'standard', puzzles: {} };
   try {
     const v = JSON.parse(text || '{}');
     if (v && typeof v === 'object') {
@@ -174,6 +180,11 @@ export function parseSettings(text) {
       // first-game tips already learned, and the running tally of finished duels
       if (v.coach && typeof v.coach === 'object') for (const k of COACH_KEYS) if (v.coach[k] === true) out.coach[k] = true;
       if (v.record && typeof v.record === 'object') for (const k of ['w', 'l', 'd']) { const n = v.record[k]; if (Number.isInteger(n) && n > 0) out.record[k] = Math.min(n, 99999); }
+      if (SKILLS.includes(v.level)) out.level = v.level;
+      // solved challenges, by id; unknown ids are harmless and simply never shown
+      if (v.puzzles && typeof v.puzzles === 'object' && !Array.isArray(v.puzzles)) {
+        for (const k of Object.keys(v.puzzles).slice(0, 64)) if (v.puzzles[k] === true && /^[a-z0-9-]{1,40}$/.test(k)) out.puzzles[k] = true;
+      }
     }
   } catch { /* defaults */ }
   return out;
@@ -184,14 +195,17 @@ export function parseSettings(text) {
  * degrades to memory-only when the browser refuses reads or writes.
  */
 export function createLibrary(storage) {
-  const lib = { saved: [], selection: { deck: 'preset-iva', opponent: AUTO }, settings: { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 } }, warning: null, persistent: true };
+  const lib = { saved: [], selection: { deck: 'preset-iva', opponent: AUTO }, settings: { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 }, level: 'standard', puzzles: {} }, warning: null, persistent: true };
   const read = (key) => { try { return storage.getItem(key); } catch { lib.persistent = false; return null; } };
   const write = (key, value) => {
     try { storage.setItem(key, value); lib.persistent = true; return true; } catch { lib.persistent = false; return false; }
   };
 
   lib.all = () => [...presetDecks(), ...lib.saved];
-  lib.get = (id) => lib.all().find((d) => d.id === id) || null;
+  lib.recipes = recipeDecks;
+  /** Everything that can be chosen for a duel: starters, recipes, then saved decks. */
+  lib.catalog = () => [...presetDecks(), ...recipeDecks(), ...lib.saved];
+  lib.get = (id) => lib.catalog().find((d) => d.id === id) || null;
   /** Resolve the selection to real, legal decks. A stale or illegal choice falls back to a starter. */
   lib.fixSelection = () => {
     const before = JSON.stringify(lib.selection);
@@ -210,7 +224,7 @@ export function createLibrary(storage) {
     : lib.get(lib.selection.opponent));
 
   lib.save = () => write(DECKS_KEY, JSON.stringify({ version: 1, decks: lib.saved.map(copyDeck), selection: { ...lib.selection } }));
-  lib.saveSettings = () => write(SETTINGS_KEY, JSON.stringify({ muted: !!lib.settings.muted, quick: !!lib.settings.quick, coach: { ...lib.settings.coach }, record: { ...lib.settings.record } }));
+  lib.saveSettings = () => write(SETTINGS_KEY, JSON.stringify({ muted: !!lib.settings.muted, quick: !!lib.settings.quick, coach: { ...lib.settings.coach }, record: { ...lib.settings.record }, level: SKILLS.includes(lib.settings.level) ? lib.settings.level : 'standard', puzzles: { ...lib.settings.puzzles } }));
 
   lib.select = (deckId, opponent) => {
     if (deckId) lib.selection.deck = deckId;
@@ -222,7 +236,7 @@ export function createLibrary(storage) {
   lib.put = (deck) => {
     const d = copyDeck(deck);
     d.name = cleanName(d.name);
-    if (!d.id || isPresetId(d.id)) d.id = newId(new Set(lib.all().map((x) => x.id)));
+    if (!d.id || isPresetId(d.id)) d.id = newId(new Set(lib.catalog().map((x) => x.id)));
     const i = lib.saved.findIndex((x) => x.id === d.id);
     if (i >= 0) lib.saved[i] = d; else lib.saved.push(d);
     lib.fixSelection();
@@ -241,7 +255,7 @@ export function createLibrary(storage) {
   lib.duplicate = (id) => {
     const src = lib.get(id);
     if (!src || lib.saved.length >= MAX_DECKS) return null;
-    return lib.put({ id: '', name: uniqueName(src.name, lib.all()), keeper: src.keeper, cards: { ...src.cards } });
+    return lib.put({ id: '', name: uniqueName(src.name, lib.catalog()), keeper: src.keeper, cards: { ...src.cards } });
   };
   lib.rename = (id, name) => {
     const d = lib.saved.find((x) => x.id === id);
@@ -262,6 +276,8 @@ export function createLibrary(storage) {
   lib.settings.quick = settings.quick;
   lib.settings.coach = settings.coach;
   lib.settings.record = settings.record;
+  lib.settings.level = settings.level;
+  lib.settings.puzzles = settings.puzzles;
   const legacy = text == null && !!settings.legacyKeeper; // round-one keeper choice
   if (legacy) lib.selection.deck = 'preset-' + settings.legacyKeeper;
   if (!lib.persistent) lib.warning = 'blocked';

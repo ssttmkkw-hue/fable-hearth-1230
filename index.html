@@ -39,6 +39,7 @@
     <footer class="home-foot">
       <button id="btn-play" class="btn primary big"></button>
       <button id="btn-decks" class="btn big"></button>
+      <button id="btn-puzzles" class="btn big"></button>
       <button id="btn-help" class="btn link" type="button"></button>
     </footer>
   </main>
@@ -50,7 +51,11 @@
       <button id="decks-new" class="btn primary"></button>
     </header>
     <p class="notice" id="decks-notice" role="status" hidden></p>
-    <div class="shelf" id="shelf"></div>
+    <div class="shelf-scroll" id="shelf-scroll">
+      <div class="shelf" id="shelf"></div>
+      <div class="recipes-head"><h2 id="recipes-title"></h2><p id="recipes-hint"></p></div>
+      <div class="shelf" id="recipes" role="group" aria-labelledby="recipes-title"></div>
+    </div>
   </main>
 
   <main id="editor" class="screen" hidden>
@@ -77,6 +82,7 @@
         <button id="ed-handle" class="ed-handle" type="button" aria-controls="ed-deck-body"></button>
         <div class="ed-deck-body" id="ed-deck-body">
           <div class="ed-stats" id="ed-stats"></div>
+          <details class="ed-advice" id="ed-advice"><summary id="ed-advice-sum"></summary><div class="adv-body" id="ed-advice-body"></div></details>
           <ol class="ed-rows" id="ed-rows"></ol>
           <div class="ed-actions">
             <button id="ed-keeper" class="btn" type="button"></button>
@@ -96,6 +102,8 @@
         <span class="chip" id="opp-deck"></span>
         <span class="chip mana-chip" id="opp-mana"></span>
       </div>
+      <button id="btn-pz-reset" class="btn small pz-btn" type="button" hidden></button>
+      <button id="btn-pz-hint" class="btn small pz-btn" type="button" hidden></button>
       <button id="btn-ledger" class="icon-btn" aria-label="Ledger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="hero-zone enemy" id="zone-1"></div>

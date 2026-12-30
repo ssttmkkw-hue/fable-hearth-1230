@@ -36,7 +36,8 @@ const common = [
   minion('N21', 'Copperback Whale', 6, 5, 7, 'Guard.', { kw: ['guard'] }),
   spell('N22', 'Highwind Muster', 6, 'Give all friendly minions +2/+2.', [{ op: 'buff', who: 'allFriendly', atk: 2, hp: 2 }]),
   minion('N23', 'Lighthouse Walker', 7, 6, 6, 'Guard. Shell.', { kw: ['guard', 'shell'] }),
-  minion('N24', 'Skyvault Roc', 8, 8, 8, 'Arrival: Deal 2 damage to all enemy minions.', { arrival: [D(2, 'allEnemyMinions')] }),
+  // Iteration 7 balance: was 8/8 dealing 2 (see docs/progress.md for the measurements).
+  minion('N24', 'Skyvault Roc', 8, 7, 7, 'Arrival: Deal 1 damage to all enemy minions.', { arrival: [D(1, 'allEnemyMinions')] }),
 ];
 
 const kiln = [
@@ -113,6 +114,32 @@ export const PRESETS = Object.freeze({
     cards: twice('N01 N05 N08 N11 N15 N21 N23 T03 T05 T07 T08 T10'),
   },
 });
+
+// Sample lists: one more way to play each crew beside its starter. Immutable like the starters,
+// playable as they are, and the editor opens a copy. `style` is the plan in two words.
+export const RECIPES = Object.freeze({
+  'recipe-iva-tempo': {
+    id: 'recipe-iva-tempo', keeper: 'iva', name: 'Quick Hands', style: 'Kiln tempo',
+    blurb: 'Surge minions and cheap removal take every good trade the moment it appears. Keep the board, then turn the survivors on the keeper.',
+    cards: twice('K02 K03 N06 K04 N08 N12 K06 K09 N16 N18 N19 K12'),
+  },
+  'recipe-iva-forge': {
+    id: 'recipe-iva-forge', keeper: 'iva', name: 'Slow Forge', style: 'Kiln control',
+    blurb: 'Sweep small boards with Kiln Spill, sit behind Guards, keep drawing and finish with the Roc and the Comet. Hard on rows of small minions, short of answers against a list that out-draws it.',
+    cards: twice('N01 N09 K08 N10 N11 N13 N15 N17 K11 K12 N21 N24'),
+  },
+  'recipe-oru-value': {
+    id: 'recipe-oru-value', keeper: 'oru', name: 'Deep Ledger', style: 'Tide value',
+    blurb: 'Every card replaces itself or leaves something behind. Trade patiently, heal back up and win with the last cards standing.',
+    cards: twice('T01 N07 N09 T05 N11 T06 T09 N16 N20 T10 T11 N22'),
+  },
+  'recipe-oru-glass': {
+    id: 'recipe-oru-glass', keeper: 'oru', name: 'Glass Tide', style: 'Tide tempo',
+    blurb: 'Shells win fights that the numbers say you lose. Buff a shelled minion, make it a Guard with Glass Buoy and attack into anything.',
+    cards: twice('N02 N04 N06 T04 T03 T07 N12 T09 N18 T08 N19 N23'),
+  },
+});
+export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
 export const KEYWORDS = Object.freeze({
   guard: { name: 'Guard', text: 'Enemy minions must attack a Guard first. Spells and powers ignore it.' },
