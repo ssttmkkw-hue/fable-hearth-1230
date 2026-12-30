@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d1230">
+<title>Windharbor Keepers</title>
+<meta name="description" content="An original single-player card battler: defend your floating harbor against a local AI keeper.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1230'/%3E%3Cpath d='M16 5q9 11 0 22q-9-11 0-22z' fill='%23ffc46b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <main id="home" class="screen">
+    <div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="beacon"></i></div>
+    <header class="home-head">
+      <p class="tagline" id="home-tagline"></p>
+      <h1 id="home-title"></h1>
+    </header>
+    <section class="keeper-pick" aria-labelledby="pick-label">
+      <h2 id="pick-label"></h2>
+      <div id="keeper-list" role="radiogroup" aria-labelledby="pick-label"></div>
+    </section>
+    <footer class="home-foot">
+      <p id="home-matchup"></p>
+      <button id="btn-play" class="btn primary big"></button>
+    </footer>
+  </main>
+
+  <main id="battle" class="screen" hidden>
+    <div class="top" id="top">
+      <button id="btn-menu" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <div class="opp-info">
+        <span class="backs" id="opp-backs" aria-hidden="true"></span>
+        <span class="chip" id="opp-hand"></span>
+        <span class="chip" id="opp-deck"></span>
+        <span class="chip mana-chip" id="opp-mana"></span>
+      </div>
+      <button id="btn-ledger" class="icon-btn" aria-label="Ledger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="hero-zone enemy" id="zone-1"></div>
+    <div class="row enemy" id="row-1" role="group" aria-label="Enemy minions"></div>
+    <div class="ribbon" id="ribbon">
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+      <button id="btn-cancel" class="btn small" hidden></button>
+      <div id="banner" aria-hidden="true"></div>
+    </div>
+    <div class="row me" id="row-0" role="group" aria-label="Your minions"></div>
+    <div class="hero-zone me" id="zone-0"></div>
+    <div class="ctl" id="ctl">
+      <div class="mana" id="mana" aria-live="off"></div>
+      <span class="chip" id="my-deck"></span>
+      <button id="btn-end" class="btn end"></button>
+    </div>
+    <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+    <div id="gaps" hidden></div>
+  </main>
+
+  <div id="fx" aria-hidden="true"></div>
+  <div id="toast" role="alert"></div>
+
+  <div id="overlay" class="overlay" hidden>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div>
+  </div>
+</div>
+<noscript><p style="color:#fff;padding:2rem">Windharbor Keepers needs JavaScript to run.</p></noscript>
+<script type="module" src="js/ui.js"></script>
+</body>
+</html>

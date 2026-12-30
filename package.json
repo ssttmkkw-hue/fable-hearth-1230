@@ -1,0 +1,10 @@
+{
+  "name": "windharbor-keepers",
+  "private": true,
+  "type": "module",
+  "description": "Static card battler. No build step; scripts are development tests only.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "sim": "node tests/sim.mjs 100"
+  }
+}
