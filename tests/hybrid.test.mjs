@@ -10,8 +10,8 @@ import { apply, clone, legalActions } from '../js/engine.js';
 
 const kwCount = (list, key) => list.cards.filter((id) => CARDS[id][key]).length;
 
-test('hybrid: twenty-two lists, two of them built on two keywords each', () => {
-  assert.equal(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+test('hybrid: twenty-four lists, two of them built on two keywords each', () => {
+  assert.equal(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   const struck = RECIPES['recipe-iva-struck'], moored = RECIPES['recipe-oru-moored'];
   assert.equal(struck.keeper, 'iva'); assert.equal(moored.keeper, 'oru');
   assert.ok(kwCount(struck, 'grit') >= 4 && kwCount(struck, 'resound') >= 4, 'Struck Bell holds four Grit and four Resound cards');

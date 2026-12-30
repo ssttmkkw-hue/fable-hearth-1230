@@ -20,7 +20,7 @@ const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 const counts = (list) => { const c = {}; for (const id of list) c[id] = (c[id] || 0) + 1; return c; };
 const end = (s) => act(s, { type: 'end' });
 
-test('vigil: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, three declarative cards', () => {
+test('vigil: 69 designs, twelve keywords, twenty-four lists, sixteen challenges, three declarative cards', () => {
   eq(COLLECTIBLE.length, 69);
   eq(Object.keys(KEYWORDS).length, 12);
   for (const id of ['N29', 'K17', 'T17']) {
@@ -28,7 +28,7 @@ test('vigil: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, 
     assert.match(CARDS[id].text, /^Vigil: /);
     assert.deepEqual(D.keywordsOf(CARDS[id]), ['vigil']);
   }
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   eq(PUZZLES.length, 16);
   eq(D.filterCards({ q: 'vigil', source: ['common', 'kiln', 'tide'] }).length, 3);
   eq(D.filterCards({ kw: ['vigil'] }, 'iva').length, 2);

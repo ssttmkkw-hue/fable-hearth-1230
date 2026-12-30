@@ -19,7 +19,7 @@ const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.act
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 const counts = (list) => { const c = {}; for (const id of list) c[id] = (c[id] || 0) + 1; return c; };
 
-test('grit: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, three declarative cards', () => {
+test('grit: 69 designs, twelve keywords, twenty-four lists, sixteen challenges, three declarative cards', () => {
   eq(COLLECTIBLE.length, 69);
   eq(Object.keys(KEYWORDS).length, 12);
   for (const id of ['N30', 'K18', 'T18']) {
@@ -27,7 +27,7 @@ test('grit: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, t
     assert.match(CARDS[id].text, /Grit: /);
     assert.ok(D.keywordsOf(CARDS[id]).includes('grit'));
   }
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   eq(PUZZLES.length, 16);
   eq(D.filterCards({ q: 'grit', source: ['common', 'kiln', 'tide'] }).length, 3);
   eq(D.filterCards({ kw: ['grit'] }, 'iva').length, 2);

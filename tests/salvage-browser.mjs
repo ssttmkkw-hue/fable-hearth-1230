@@ -148,7 +148,7 @@ await page.reload({ waitUntil: 'load' });
 const tap = async (sel) => { await page.waitForSelector(sel, { visible: true }); await get((s) => { const el = document.querySelector(s); el.scrollIntoView({ block: 'center' }); el.click(); }, sel); await wait(120); };
 await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ name: c.querySelector('h3, .s-name, b')?.textContent || c.textContent.slice(0, 30), text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 20 && rec.some((r) => /Ash Exchange/.test(r.text)) && rec.some((r) => /Wrecklight Watch/.test(r.text)), 'twenty recipes with both Salvage lists: ' + rec.length);
+check(rec.length === 22 && rec.some((r) => /Ash Exchange/.test(r.text)) && rec.some((r) => /Wrecklight Watch/.test(r.text)), 'twenty-two recipes with both Salvage lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W), 'recipe cards fit the screen');
 check(await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll on the deck shelf');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Wrecklight Watch/.test(c.textContent)).scrollIntoView({ block: 'center' }));

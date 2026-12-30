@@ -18,7 +18,7 @@ const cardIn = (s, pl, id) => s.players[pl].hand.find((c) => c.id === id).iid;
 const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.active, id), ...extra });
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 
-test('flotilla: 69 designs, twelve keywords, twenty-two lists, three declarative cards', () => {
+test('flotilla: 69 designs, twelve keywords, twenty-four lists, three declarative cards', () => {
   eq(COLLECTIBLE.length, 69);
   eq(Object.keys(KEYWORDS).length, 12);
   eq(FLOTILLA_SIZE, 3);
@@ -26,7 +26,7 @@ test('flotilla: 69 designs, twelve keywords, twenty-two lists, three declarative
   for (const id of ['N27', 'K15', 'T15']) assert.ok(Array.isArray(CARDS[id].flotilla) && CARDS[id].flotilla.length, id);
   eq(CARDS.N27.crew, 'common'); eq(CARDS.K15.crew, 'kiln'); eq(CARDS.T15.crew, 'tide');
   assert.deepEqual(D.keywordsOf(CARDS.N27), ['flotilla']);
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   assert.ok(T.kwPop.flotilla && T.kwPop.flotReady && T.flotOn && T.flotOff && T.chain(3).includes('3'));
 });
 

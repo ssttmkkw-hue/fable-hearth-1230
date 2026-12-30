@@ -265,6 +265,7 @@ export function openEditor(src) {
     Ed.isNew = false; Ed.fromPreset = false;
   }
   Ed.base = D.copyDeck(Ed.deck);
+  Ed.wasValid = D.deckProblems(Ed.deck).valid;
   Ed.f = emptyFilters();
   Ed.drawer = false;
   Ed.panel = false;
@@ -464,9 +465,22 @@ function renderAdvice() {
 function deckChanged(ids, fx) {
   renderHead(); refreshTiles(); renderPanel();
   ids = ids ? [].concat(ids) : [];
-  if (!ids.length) return;
+  const done = D.deckProblems(Ed.deck).valid;
+  if (!ids.length) { Ed.wasValid = done; return; }
   const hd = $('ed-handle').querySelector('.hd-count');
   hd.classList.remove('bump'); void hd.offsetWidth; hd.classList.add('bump');
+  // the card that completes a legal list: the count is stamped gold and throws a fountain in the keeper's colours
+  if (done && !Ed.wasValid) {
+    ctx.pulse(hd, 'sealed', 900);
+    const r = hd.getBoundingClientRect(), crew = KEEPERS[Ed.deck.keeper] ? KEEPERS[Ed.deck.keeper].crew : 'common';
+    if (r.width) {
+      const pt = { x: r.left + Math.min(r.width / 2, 60), y: r.top + r.height / 2 }, top = !!(fx && fx.top);
+      ctx.fx.ripple(pt, crew, { ms: 420, top });
+      ctx.fx.emit(pt, crew, { count: 12, spread: 46, ms: 420, mode: 'up', top });
+      ctx.fx.emit(pt, 'common', { count: 6, spread: 34, ms: 360, top });
+    }
+  }
+  Ed.wasValid = done;
   for (const id of ids) {
     const tile = $('ed-grid').querySelector(`.tile[data-id="${id}"] .pips`), row = $('ed-rows').querySelector(`li[data-id="${id}"] .d-n`);
     if (tile) ctx.pulse(tile, 'bump', 340);

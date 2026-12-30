@@ -164,7 +164,7 @@ export const PUZZLES = Object.freeze([
   // and the solver has 2. Only the Ram kills it outright; softening it first is the trap.
   {
     id: 'mind-the-boar', title: 'Mind the Boar', level: 2, goal: 'win',
-    brief: 'Defeat the rival founder this turn. She has 5 health behind a guarding Clinker Boar, and you have 2.',
+    brief: 'Defeat the rival founder this turn: 5 health behind a Clinker Boar. You have 2.',
     hint: 'Clinker Boar deals 2 to you each time it is hurt and lives, and 2 is all you have. Aim at it and a red tag shows when a blow would leave it standing. One of your minions hits hard enough to leave no Boar at all.',
     keepers: ['iva', 'iva'], mana: 4,
     me: { hero: { hp: 2 }, hand: ['K04'], board: ['N19', 'N05'] },

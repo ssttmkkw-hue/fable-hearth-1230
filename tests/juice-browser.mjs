@@ -330,6 +330,8 @@ await tap(`.tile[data-id="${inId}"] .tile-card`);
 await get(() => document.querySelector('#sheet [data-swap]').click());
 await wait(60);
 await watch();
+// the helper centres whatever it taps, so the reference is taken after the last tap, right before the swap itself
+const scroll1 = await get(() => document.getElementById('ed-coll').scrollTop);
 const outId = list[0].id;
 await get((id) => document.querySelector(`#sheet [data-out="${id}"]`).click(), outId);
 await wait(60);
@@ -340,7 +342,7 @@ await wait(60);
   check((await toastText()).includes('out') && (await toastText()).includes('in'), 'the swap is announced');
   check(l.added.some((c) => c.startsWith('top ') && c.includes('pt ')), 'the swap throws particles above the sheet');
   check(await get((id) => document.querySelector(`.tile[data-id="${id}"] .pips i`).classList.contains('on'), inId), 'the grid tile shows the new copy');
-  check(Math.abs(await get(() => document.getElementById('ed-coll').scrollTop) - scroll0) < 2, 'the grid kept its scroll position');
+  check(Math.abs(await get(() => document.getElementById('ed-coll').scrollTop) - scroll1) < 2, 'the grid kept its scroll position: ' + scroll0 + ' ' + scroll1);
   await shot('replace-done');
   await get(() => document.querySelector('#sheet [data-close]').click());
 }
@@ -356,7 +358,8 @@ await tap(`.tile[data-id="${inId}"] .tile-add`);
 {
   const l = await log();
   check(await total() === 24 && parts(l).length >= 4 && l.cls.includes('bump'), `adding pulses the counters and throws particles (${parts(l).length})`);
-  check(parts(l).every((c) => c.includes(' common ')), 'the add effect is in the card\'s crew family');
+  // round 17: this add completes the list, so the seal's fountain in the keeper's colours (Kiln) joins the card's own
+  check(parts(l).every((c) => c.includes(' common ') || c.includes(' kiln ')) && parts(l).some((c) => c.includes(' common ')), 'the add effect is in the card\'s crew family, the seal in the keeper\'s');
 }
 check(await presets() === frozen, 'starters and recipes are untouched');
 check(await get(() => window.__wh.lib.saved.length) === 0, 'nothing was saved without asking');

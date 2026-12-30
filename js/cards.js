@@ -161,7 +161,8 @@ export const RECIPES = Object.freeze({
   'recipe-oru-value': {
     id: 'recipe-oru-value', keeper: 'oru', name: 'Deep Ledger', style: 'Tide value',
     blurb: 'Every card replaces itself or leaves something behind. Trade patiently, heal back up and win with the last cards standing.',
-    cards: twice('T01 N07 N09 T05 N11 T06 T09 N16 N20 T10 T11 N22'),
+    // Round 17 balance: Parcel Gull became Boarding Marten (41% in the round 16 matrix, the weakest list then).
+    cards: twice('T01 N07 N31 T05 N11 T06 T09 N16 N20 T10 T11 N22'),
   },
   'recipe-oru-glass': {
     id: 'recipe-oru-glass', keeper: 'oru', name: 'Glass Tide', style: 'Tide tempo',
@@ -262,6 +263,17 @@ export const RECIPES = Object.freeze({
     id: 'recipe-oru-shoal', keeper: 'oru', name: 'Shoal Lancers', style: 'Tide sortie',
     blurb: 'Shoal Lancer puts its Shell back on after every attack it survives, and Boarding Marten draws. Give the Lancer its first Shell with Glass Buoy, or health with Sailmaker\'s Chalk and Moonpool Mason, and it trades into a minion each turn without a scratch. Foam Fencer fights the same way, Tidal Locksmith and Ferry Beetle hold the early turns, and Sluice Gate and the Writ answer what the lances cannot.',
     cards: twice('T19 N31 T04 N04 T09 T07 T03 N10 T08 T11 T10 N05'),
+  },
+  // Round 17: two more lists that join two keywords each (docs/progress.md, round 17, has the measurements).
+  'recipe-iva-regatta': {
+    id: 'recipe-iva-regatta', keeper: 'iva', name: 'Cinder Regatta', style: 'Kiln salvage and flotilla',
+    blurb: 'Wick Basket, Tin Parade and Lantern Tender fill the row. Trade a Wickling or a Coalfoot Kit away first, then play Quay Scavenger for two more and Cinder Net for a card; with three minions down, Pennant Runner draws and Slag Drummer deals 1 to every enemy minion. Chime Captain and Redshift Gong finish. One sweep takes the row, the trades and the bonuses together.',
+    cards: twice('K01 N25 K13 N27 K15 K05 N07 N16 K07 K10 K06 N03'),
+  },
+  'recipe-oru-riptide': {
+    id: 'recipe-oru-riptide', keeper: 'oru', name: 'Riptide Drill', style: 'Tide grit and sortie',
+    blurb: 'Two keywords that want the same help. Shoal Lancer and Boarding Marten pay when they attack and come back; Saltback Tortoise and Flint Urchin pay when they are hurt and live. Sailmaker\'s Chalk and Moonpool Mason add the health that serves both, Mending Mist and Catch Rain put it back, and Sluice Gate clears what is small. No single large answer: one big minion has to be worn down by trades.',
+    cards: twice('T19 N31 T18 N30 N04 T09 T02 T03 T08 T05 T01 N05'),
   },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });

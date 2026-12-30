@@ -17,7 +17,7 @@ const types = (r) => r.events.map((e) => e.t);
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 const hit = (s, src, target) => act(s, { type: 'attack', source: src.iid, target: typeof target === 'string' ? target : target.iid });
 
-test('sortie: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, three declarative cards', () => {
+test('sortie: 69 designs, twelve keywords, twenty-four lists, sixteen challenges, three declarative cards', () => {
   eq(COLLECTIBLE.length, 69);
   eq(Object.keys(KEYWORDS).length, 12);
   for (const id of ['N31', 'K19', 'T19']) {
@@ -26,7 +26,7 @@ test('sortie: 69 designs, twelve keywords, twenty-two lists, sixteen challenges,
     assert.ok(D.keywordsOf(CARDS[id]).includes('sortie'));
     assert.ok(rolesOf(CARDS[id]).has('sortie'));
   }
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   eq(PUZZLES.length, 16);
   eq(D.filterCards({ q: 'sortie', source: ['common', 'kiln', 'tide'] }).length, 3);
   eq(D.filterCards({ kw: ['sortie'] }, 'iva').length, 2);

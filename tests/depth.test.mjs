@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: twenty more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: twenty-two more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 20);
+  eq(recipes.length, 22);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: twenty more legal lists, immutable, playable and selectable like 
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 22, 'twenty-two different sample lists');
+  eq(new Set(names).size, 24, 'twenty-four different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 22);
+  eq(lib.catalog().length, 24);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -248,7 +248,7 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
     if (/ and /.test(d.style)) {
       // the two round 15 lists join two keywords: four cards of each, and the advice speaks to both
       // (a plan note, or the honest tip that the list is thin for that keyword)
-      const pairs = { grit: /^grit/, resound: /^res/, vigil: /^vig/, flotilla: /^flot/ };
+      const pairs = { grit: /^grit/, resound: /^res/, vigil: /^vig/, flotilla: /^flot/, salvage: /^salvage/, sortie: /^sort/ };
       const keys = Object.keys(pairs).filter((k) => d.style.includes(k));
       eq(keys.length, 2, d.name);
       for (const k of keys) {

@@ -147,7 +147,7 @@ check(await get(() => window.__flecks) >= 1, 'pressing a menu button throws flec
 check(await get(() => document.body.dataset.screen === 'decks' || !!document.querySelector('#recipes')), 'the press still opens the deck shelf');
 if (!(await get(() => !!document.querySelector('#recipes .recipe-card')))) await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 20 && rec.some((r) => /Anvil Chorus/.test(r.text)) && rec.some((r) => /Reedsong/.test(r.text)), 'twenty recipes with both Resound lists: ' + rec.length);
+check(rec.length === 22 && rec.some((r) => /Anvil Chorus/.test(r.text)) && rec.some((r) => /Reedsong/.test(r.text)), 'twenty-two recipes with both Resound lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W) && await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'recipe cards fit the screen');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Reedsong/.test(c.textContent)).scrollIntoView({ block: 'center' }));
 await shot('recipes');

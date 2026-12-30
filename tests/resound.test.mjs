@@ -19,14 +19,14 @@ const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.act
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 const counts = (list) => { const c = {}; for (const id of list) c[id] = (c[id] || 0) + 1; return c; };
 
-test('resound: 69 designs, twelve keywords, twenty-two lists, sixteen challenges, three declarative cards', () => {
+test('resound: 69 designs, twelve keywords, twenty-four lists, sixteen challenges, three declarative cards', () => {
   eq(COLLECTIBLE.length, 69);
   eq(Object.keys(KEYWORDS).length, 12);
   assert.match(KEYWORDS.resound.text, /each time you play a spell/);
   for (const id of ['N28', 'K16', 'T16']) assert.ok(Array.isArray(CARDS[id].resound) && CARDS[id].resound.length, id);
   eq(CARDS.N28.crew, 'common'); eq(CARDS.K16.crew, 'kiln'); eq(CARDS.T16.crew, 'tide');
   assert.deepEqual(D.keywordsOf(CARDS.K16), ['resound']);
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 24);
   eq(PUZZLES.length, 16);
   assert.ok(T.kwPop.resound && T.resNote(1).includes('one of your minions') && T.resNote(2).includes('2'));
   assert.match(CARDS.T16.text, /^Resound: /);

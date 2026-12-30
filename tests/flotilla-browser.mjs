@@ -178,7 +178,7 @@ const tap = async (sel) => { await page.waitForSelector(sel, { visible: true });
 check(/0\/16/.test(await get(() => document.getElementById('btn-puzzles').textContent)), 'home counts sixteen challenges');
 await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 20 && rec.some((r) => /Lantern Parade/.test(r.text)) && rec.some((r) => /Pennant Fleet/.test(r.text)), 'twenty recipes with both Flotilla lists: ' + rec.length);
+check(rec.length === 22 && rec.some((r) => /Lantern Parade/.test(r.text)) && rec.some((r) => /Pennant Fleet/.test(r.text)), 'twenty-two recipes with both Flotilla lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W), 'recipe cards fit the screen');
 check(await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll on the deck shelf');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Pennant Fleet/.test(c.textContent)).scrollIntoView({ block: 'center' }));

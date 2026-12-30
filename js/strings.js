@@ -86,6 +86,8 @@ export const T = {
   railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
   manaSpent: (n) => `−${n} mana`,
   fatiguePop: (n) => `Fatigue ${n}`,
+  dangerPop: 'In danger',
+  deckFull: 'Deck complete',
   kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready', flotilla: 'Flotilla', flotReady: 'Flotilla ready', resound: 'Resound', vigil: 'Vigil', grit: 'Grit', sortie: 'Sortie' },
   flotOn: 'Flotilla is active: you have three or more minions in play, so this card gets its bonus.',
   flotOff: 'Flotilla is not active: you have fewer than three minions in play. The card still works without its bonus.',

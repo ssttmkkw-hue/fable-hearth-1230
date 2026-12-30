@@ -210,6 +210,8 @@ function startMatch() {
 /** Clear everything the last match left on the table and show the battle screen for the new one. */
 function resetTable() {
   clearFx();
+  // a table that starts with a keeper already in danger (a challenge) shows the beat but not the jolt
+  G.low = G.state ? G.state.players.map(isLow) : null;
   $('banner').className = '';
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
   cancelDrag();
@@ -1183,6 +1185,31 @@ function flare(crew) {
   f.className = 'on ' + (crew === 'tide' ? 'tide' : crew === 'dark' ? 'dark' : 'kiln');
   f.style.animationDuration = dur(520) + 'ms';
 }
+/** My turn begins: each full crystal throws one mote upward, left to right, as the row refills. */
+function manaSparks() {
+  if (reduced.matches) return;
+  const crew = myCrew();
+  [...document.querySelectorAll('#mana .gem.full')].forEach((g, i) => after(() => { try { if (g.isConnected) P.emit(center(g), crew, { mode: 'up', count: 1, spread: 9, ms: 240, variant: 0 }); } catch { /* decoration only: a refused animation must not surface */ } }, dur(70 + i * 30)));
+}
+/**
+ * A keeper at LOW_HP or less is in danger: render() keeps a slow red beat on the portrait, and the
+ * blow that takes a keeper there is marked once with a cracked ring, embers and a label.
+ */
+const LOW_HP = 10;
+const isLow = (q) => q.hero.hp > 0 && q.hero.hp <= LOW_HP;
+function dangerCheck(snap) {
+  if (!G.low) G.low = [false, false];
+  for (const pl of [0, 1]) {
+    const low = snap.phase !== 'over' && isLow(snap.players[pl]);
+    if (low && !G.low[pl]) {
+      const at = posOf('h' + pl), el = elFor('h' + pl);
+      // the label rises from the portrait; near a screen edge it starts far enough in to stay whole
+      if (at) pop(null, T.dangerPop, 'danger', 120, { x: Math.max(72, Math.min(innerWidth - 72, at.x)), y: Math.max(84, at.y) });
+      if (at && el) { ring(at, 'dangerring', 620); P.emit(at, 'kiln', { mode: 'out', count: 10, spread: el.offsetWidth * 0.8, ms: 460 }); pulse(el, 'jolt', 520); }
+    }
+    G.low[pl] = low;
+  }
+}
 /** Crystals that were just spent empty one by one, and the amount is named beside them. */
 function spendMana(before, snap) {
   const p = snap.players[G.human], spent = before.mana + before.bonus - (p.mana + p.bonus);
@@ -1210,7 +1237,7 @@ async function animate(ev) {
       show(ev.snap);
       banner(ev.pl === me ? T.yourTurn : T.oppTurn, ev.pl === me);
       SND.cue(ev.pl === me ? 'myTurn' : 'oppTurn');
-      if (ev.pl === me) flash('mana-sweep', 'x', 400);
+      if (ev.pl === me) { flash('mana-sweep', 'x', 400); manaSparks(); }
       await sleep(470);
       break;
     case 'draw':
@@ -1235,7 +1262,7 @@ async function animate(ev) {
       pulse(chip, 'hollow', 520);
       burst(from, 'ashf', 6, 30, 380);
       await boltFrom(from, ['h' + ev.pl], 'ash');
-      show(ev.snap); popHits(ev.hits); flare('dark'); toast(entry.text);
+      show(ev.snap); popHits(ev.hits); flare('dark'); toast(entry.text); dangerCheck(ev.snap);
       { const at = posOf('h' + ev.pl); ring(at, 'ashring', 520); ashFall(at, 5 + Math.min(ev.n, 5) * 2, 64); }
       await sleep(650);
       break;
@@ -1298,6 +1325,8 @@ async function animate(ev) {
       show(ev.snap);
       if (ev.pl === me && purse) spendMana(purse, ev.snap);
       flash('pw' + ev.pl, 'cast', 500); SND.cue('tick');
+      // the power draws its crew's motes in before it lets go
+      { const pw = elFor('pw' + ev.pl); if (pw) { const at = center(pw), crew = KEEPERS[ev.snap.players[ev.pl].keeper].crew; P.emit(at, crew, { mode: 'in', count: 8, spread: pw.offsetWidth * 0.95, ms: 300 }); P.ripple(at, crew, { ms: 380 }); } }
       await sleep(120);
       break;
     }
@@ -1331,6 +1360,7 @@ async function animate(ev) {
         const el = elFor(x.id), by = lastAtk && elFor(x.id === lastAtk.target ? lastAtk.src : lastAtk.target);
         slashMark(posOf(x.id), el ? Math.min(el.offsetWidth, 110) : 60, x.n >= 4, by && by.classList.contains('token') ? crewOfEl(by) : crew);
       }
+      dangerCheck(ev.snap);
       if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { flare(cls === 'water' ? 'tide' : 'kiln'); const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
       await sleep(ev.combat ? 340 : 400);
       break;
@@ -1630,6 +1660,7 @@ function render() {
     if (!el) continue;
     el.querySelector('.h-hp').textContent = Math.max(q.hero.hp, 0);
     el.querySelector('.h-hp').classList.toggle('hurt', q.hero.hp < q.hero.maxHp);
+    el.classList.toggle('low', v.phase !== 'over' && isLow(q));
     const ar = el.querySelector('.h-armor');
     ar.hidden = !q.hero.armor; ar.textContent = q.hero.armor;
     el.setAttribute('aria-label', `${pl === me ? 'Your keeper' : 'Enemy keeper'} ${k.name}, ${q.hero.hp} health${q.hero.armor ? `, ${q.hero.armor} armor` : ''}`);

@@ -145,7 +145,7 @@ const tap = async (sel) => { await page.waitForSelector(sel, { visible: true });
 check(/0\/16/.test(await get(() => document.getElementById('btn-puzzles').textContent)), 'home counts sixteen challenges');
 await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 20 && rec.some((r) => /Banked Fire/.test(r.text)) && rec.some((r) => /Still Water/.test(r.text)), 'twenty recipes with both Vigil lists: ' + rec.length);
+check(rec.length === 22 && rec.some((r) => /Banked Fire/.test(r.text)) && rec.some((r) => /Still Water/.test(r.text)), 'twenty-two recipes with both Vigil lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W) && await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'recipe cards fit the screen');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Still Water/.test(c.textContent)).scrollIntoView({ block: 'center' }));
 await shot('recipes');

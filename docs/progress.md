@@ -1105,3 +1105,83 @@ Source: no new Codex review was in `docs/` at the start of this round; the newes
 ### Next concrete task
 
 Round 17 is the last. Follow a new Codex review if one is in `docs/`. Otherwise: no new mechanics; run every browser suite at all five viewports one stream at a time, a final balance table at 100 games a cell, one-card changes for Deep Ledger, Rainwake Choir and Bellstorm if the table still shows them under 45%, the README brought up to date, and a closing summary of what was never done (play-testing by a person, a real phone, a screen-reader pass, a bot that holds cards for a combination).
+
+## Round 17 of 17 · No review prompt left: player feedback of 2026-12-31 (two more two-keyword lists, final balance table, danger, power, crystal and sealed-deck effects, closing summary) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` (richer effects, deeper deck building) and the round 16 handoff. This is the last planned round.
+
+### Completed
+
+- **Two more lists that join two keywords each** (`js/cards.js`), twenty-four lists in all, no new card and no new rule:
+  - Cinder Regatta (Kiln, Salvage and Flotilla): `K01 N25 K13 N27 K15 K05 N07 N16 K07 K10 K06 N03`. The Wicklings that fill the row for Pennant Runner and Slag Drummer are also the cheap bodies that are traded away to switch on Quay Scavenger and Cinder Net; the Scavenger's two Wicklings rebuild the row for the next Flotilla card.
+  - Riptide Drill (Tide, Grit and Sortie): `T19 N31 T18 N30 N04 T09 T02 T03 T08 T05 T01 N05`. Both keywords want the same help: extra health and healing bring a Sortie minion back from its attack and let a Grit minion be hurt again.
+  Both can be played, copied and chosen for the opponent; the deck advice names both plans for each and lists their two-card plays.
+- **Deep Ledger, one card**: Parcel Gull → Boarding Marten (40.7% in the round 16 matrix, the weakest list then).
+- **A keeper in danger** (`js/ui.js`, `css/style.css`): at 10 health or less a keeper's portrait carries a slow red beat and the health shield a double pulse, for as long as it stays there. The blow that takes a keeper across the line is marked once: the portrait jolts, a dashed red ring opens, embers fly and an "In danger" label rises (kept whole near a screen edge). Healing above 10 clears it and a later fall marks it again. A challenge that starts with a keeper already low shows the beat without the mark.
+- **The keeper's power**: when either power is used, eight motes of that crew are drawn into the button and a ripple leaves it, before the bolt or the mending travels.
+- **Crystals**: at the start of your turn each full crystal throws one mote upward, left to right, as the row refills.
+- **A sealed deck** (`js/deckui.js`): in the editor, the card that makes a list legal (24 of 24) stamps the count in gold and throws a fountain in the keeper's colours with a ripple. A list that was already complete (replace a card) does not repeat it.
+- Reduced motion keeps the red rim (still), the label and the gold count change, and drops the ring, embers, motes and fountain.
+- **Docs**: README brought up to date (counts, lists, tests, a "never done" line); `docs/README.md` no longer says the game is not built.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Candidates, one list against the others, 20 games a cell (about ±5 points) unless noted:
+  - Deep Ledger: unchanged 43.3; **Marten for Parcel Gull 51.2 (shipped)**; Shoal Lancer for Dew Collector 38.6; Sluice Gate for Parcel Gull 65.2 (not taken: it would have made the weakest list the strongest).
+  - Bellstorm: unchanged 47.9 (46.3 at 40 games); Raider for the Barge 39.3; Comet for Tin Parade 44.0; Chorister for the Barge 32.6; Chorister for the Drake 24.5; Marten for the Drake 39.2; Marten for the Barge 41.7; Marten for Coalfoot Kit 52.8 at 40 games but the deck advice then warns of too few early minions. **Not changed.**
+  - Rainwake Choir: unchanged 48.3 (46.3 at 40 games); Chalk for the Needle 49.3; Reed Piper for the Drake 39.8, for Night Ferry 33.1; Marten for the Drake 45.5; Reed Piper or Marten for Waxcap Runner 53.6 and 53.0 but both leave too few early minions. **Not changed.**
+  - Kiln Salvage and Flotilla: **with Wick Basket 50.2 (shipped)**; with Bellows Moth in its place 41.6.
+  - Tide, first idea Resound and Slipstream (Reed Piper, Tuning Crab, Rainwake Conductor, Squall Skiff): 27.7, 32.0, 29.1 and 22.7 in four versions. Dropped.
+  - Tide Grit and Sortie: with Sluice Gate, the Writ and Cathedral Ray 76.1; with Glass Buoy for Mending Mist 74.8; without Sluice Gate (Needle, Rain Ledger, Anchor Pup) 47.7; without any answer and with Waxcap Runner 26.1; **with Sluice Gate, Rain Ledger and Dew Collector, no Writ and no Ray 52.0 (shipped)**.
+- Final table: the `tests/sim-archetypes.mjs` cells and seeds, split over four processes, twenty-four lists, **50 games a cell, 15,000 games, 0 failures**: Festival Rush 49.7, Long Watch 53.4, Quick Hands 54.0, Slow Forge 50.7, **Deep Ledger 50.4** (was 40.7), Glass Tide 47.6, Ash Exchange 48.9, Wrecklight Watch 48.1, Bellstorm 41.9, Rainwake Choir 44.8, Lantern Parade 50.1, Pennant Fleet 47.1, Anvil Chorus 50.5, Reedsong 54.4, Banked Fire 50.5, Still Water 48.6, Clinker Line 53.5, Saltback Wall 54.8, Struck Bell 49.4, Moored Fleet 45.7, Boarding Party 50.3, Shoal Lancers 54.3, **Cinder Regatta 49.4, Riptide Drill 51.9**. The spread is 41.9 to 54.8 (round 16: 40.7 to 57.6, at 20 games a cell). Median 25.1 turns, first seat 53.6%, 7.9% of games end by fatigue.
+- The round 16 plan asked for 100 games a cell; 50 were run to fit the hour.
+- Fourteen of the 276 pairings are still 80% or more one way, among them Deep Ledger 90% against Still Water, Quick Hands 12% against Lantern Parade, Long Watch 14% against Slow Forge, and Riptide Drill 80% or more against Deep Ledger, Pennant Fleet and Moored Fleet.
+
+### Defects found and fixed during self-test
+
+- **Mind the Boar's goal line overflowed the status ribbon at 844×390** (a round 15 defect: that round ran `depth-browser` at 390×844 only). The goal had 103 characters; it now reads "Defeat the rival founder this turn: 5 health behind a Clinker Boar. You have 2." and a unit test holds every goal to 90 characters.
+- The motes over the crystals are started from a timer; with every animation call refused (`lifecycle-browser`'s fault injection) they logged an error to the console. The timer now swallows a refused decoration. The duel itself was never affected.
+- The first danger beat animated a box shadow on the portrait. It is now a static glow on a pseudo-element whose opacity alone moves, so it costs no repaint while it runs.
+- The "In danger" label was cut by the top edge of the screen at 844×390; it now starts far enough inside.
+
+### Tests run and observed results
+
+- `npm test`: **276 passed, 0 failed** (was 272). New file `tests/final.test.mjs`, 4 tests: twenty-four lists with four two-keyword lists, four cards of each keyword, no warnings, both plan notes and a combination for each new list; the Deep Ledger change and blurbs that name only cards held; twenty bot duels; the goal length of every challenge.
+- New `tests/final-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers: no mark at 12 or 11 health; the power's eight motes and ripple; the mark at 9 (one label, a ring, the beat) and no second label at 7; my own keeper marked at 8 and on screen; a mote for each full crystal on my next turn; an empty effects layer afterwards; all of it with reduced motion (label and still rim, no ring or particles); twenty-two recipes with the two new ones and their style lines; the editor copy of each with both plans in the deck advice; 23 cards without a seal, the 24th with the seal, fountain and ripple, the seal clearing; the same with reduced motion.
+- Regressions, **every other browser suite at all five viewports** (`browser`, `table-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `lifecycle-browser`, `feel-browser`, `sortie-browser`, `finish-browser`, `grit-browser`, `vigil-browser`, `resound-browser`, `flotilla-browser`, `slipstream-browser`, `salvage-browser`: fifteen suites, 75 runs), in two streams beside other sessions' jobs (load average 16 to 38). **0 problems in 75 of 75 after the fixes and reruns below**; `recipe-duel-browser` played full duels through the page with Cinder Regatta and Riptide Drill at 390×844.
+- Not first-run passes:
+  - `juice-browser` 390×844: its "add effect is in the card's crew family" check met the new seal, which is in the keeper's colours. Expectation updated; passed.
+  - `lifecycle-browser` 390×844: the console error from the crystal motes described above. Fixed; passed.
+  - `depth-browser` 844×390: the Mind the Boar goal line described above. Fixed; passed.
+  - `juice-browser` 844×390: "the grid kept its scroll position" failed on this build **and on the round 16 commit** served side by side. The test's own tap helper centres what it taps, so its reference position was stale on a short wide screen; the reference is now taken right before the swap. Passed. The page was not changed for this.
+  - `feel-browser` 844×390 (help sheet button not yet in place 300 ms after opening) and `lifecycle-browser` 768×1024 (a 40 s wait): both passed unchanged when run alone.
+- **Not passed: `presentation-browser`, at any of the five sizes.** Its frame-pacing check at 4x CPU throttle failed every time (95th percentile frame 67 to 267 ms against a 33 ms limit), and its wall-clock "crowded decision" check failed in three of the runs. The round 16 commit, served from a worktree and run alternately at 390×844, failed the same pacing check with the same numbers (p95 100 ms old, 117 ms new; 111 and 118 frames over 33 ms), so this is the host's load and not this round's code, but the check has no passing run today. Every other check in that suite passed.
+- Run before the last small edits (the opacity-only beat, the label position, the shorter goal line) and not rerun after them: the keyword suites and `decks-browser`, `feel-browser`, `browser` at 390×844. `final-browser` at 390×844 and 844×390 and `depth-browser`, `table-browser`, `juice-browser`, `lifecycle-browser` at 390×844 were rerun on the final code and passed; the other four viewports ran after the beat and label edits.
+- Stale expectations updated before the run, not failures of the build: list and recipe counts in the unit and browser suites, the two-keyword style table in `depth.test`, the recipe list in `recipe-duel-browser`.
+- Looked at by eye: the danger mark at 390×844 and 844×390 (where the cut label was found), the sealed count with its fountain at 390×844 and 320×568.
+
+### Known issues and limits
+
+- Bellstorm (41.9%) and Rainwake Choir (44.8%) remain the weakest lists. Every one-card change that lifted them in simulation left the list with fewer than four early minions, which the game's own deck advice warns against, so they were left alone. Moored Fleet is at 45.7%.
+- The final table has 50 games a cell, not the 100 planned, and single pairings still swing widely (fourteen at 80% or more).
+- Riptide Drill's deck advice offers Squall Skiff and Rainwake Conductor because the list holds six cheap spells; in simulation those two cards made every Tide list tried this round weaker.
+- The danger line is a fixed 10 health. It does not look at armor or at what the other side can actually deal.
+- The frame-pacing check in `presentation-browser` could not be passed on this host today, with this round's code or without it.
+- Carried over: the Sortie and Grit tags weigh only attack against health; the death halves are skipped for four or more deaths; first-game tips do not mention the conditional keywords; the Combos panel describes two-card plays only; a card that grants Shell without having it does not explain Shell on its full card.
+
+### Never done (closing summary of rounds 1 to 17)
+
+- **No person has played this build and no real phone has shown it.** Every check in seventeen rounds was automated, in desktop Chrome with emulated touch and viewport sizes. Nobody has listened to the synthesized sound.
+- No screen-reader pass. Labels, focus order and keyboard play exist and are tested by script only.
+- The opponent does not hold a card back for a better turn: it plays Salvage, Slipstream, Flotilla and Resound cards when the search happens to see the bonus, and does not plan for it.
+- From the review's list of larger systems: match replay and tactical highlights, a third keeper, Classic format (seven slots, 30 cards) and deck comparison were not built. Additional combination mechanics (eight keywords in rounds 9 to 16) and a larger card pool (48 to 69 cards) were.
+- Balance was measured only bot against bot. The lists sit between 42% and 55% overall, but single pairings are lopsided and matches between slow lists run long (median 25 turns, 8% end by fatigue).
+- No sound or effect was reviewed for taste by a person; the effects were checked by counting nodes and by looking at still frames.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/final-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows sixteen recipes (`regatta`, `riptide`).
+
+### Next concrete task
+
+None planned: round 17 is the last. If the work continues, the first thing to do is a play-test by a person on a real phone, and only then more content.
