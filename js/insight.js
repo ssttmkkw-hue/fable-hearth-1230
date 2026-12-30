@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -16,6 +16,7 @@ export function rolesOf(def) {
   if (def.lastLight) r.add('lastLight');
   if (def.salvage) r.add('salvage');
   if (def.slipstream) r.add('slipstream');
+  if (def.flotilla) r.add('flotilla');
   // a spell cheap enough to play before a Slipstream card in the same turn
   if (def.type === 'spell' && def.cost <= 2) r.add('cheapSpell');
   // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
@@ -31,7 +32,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -110,6 +111,16 @@ export function analyze(deck, size = 24) {
     if (counts.cheapSpell * k < 6) note('tip', 'slipFew', { n: counts.cheapSpell, names: names(slips), cards: want(crew === 'kiln' ? ['K02', 'K04', 'N03', 'K13'] : ['N03', 'T05', 'N04', 'T04']) });
     else note('good', 'slipPlan', { names: names(slips), spells: names(cheap) });
   } else if (c('cheapSpell') >= 6) note('tip', 'slipAdd', { cards: want(['N26', crew === 'kiln' ? 'K14' : 'T14']) });
+  // --- Flotilla: the bonus needs three minions already in play ---
+  const flots = mine.filter((id) => CARDS[id].flotilla);
+  // cards that put two or more bodies down by themselves (a Last Light that summons does not count: it replaces a body)
+  const fills = (id) => [...(CARDS[id].spell || []), ...(CARDS[id].arrival || [])].some((o) => o.op === 'summon');
+  const makers = mine.filter((id) => !CARDS[id].flotilla && fills(id));
+  const makerN = makers.reduce((n, id) => n + has(id), 0);
+  if (flots.length) {
+    if (makerN * k < 5) note('tip', 'flotFew', { n: makerN, names: names(flots), cards: want(['N03', 'N07', crew === 'kiln' ? 'K05' : 'N20']) });
+    else note('good', 'flotPlan', { names: names(flots), makers: names(makers) });
+  } else if (makerN * k >= 7) note('tip', 'flotAdd', { cards: want(['N27', crew === 'kiln' ? 'K15' : 'T15']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
   return out;
@@ -137,6 +148,13 @@ const COMBOS = Object.freeze([
   { a: 'N02', b: 'K13', text: 'If the Finch dies in a trade, Cinder Net deals its 2 damage and draws a card.' },
   { a: 'N12', b: 'T13', text: 'If the Skater dies attacking a minion the turn it arrives, the Keeper lands as a 5/6 Guard.' },
   { a: 'N12', b: 'N25', text: 'If the Skater dies attacking a minion the turn it arrives, the Scavenger brings two Wicklings.' },
+  { a: 'K05', b: 'K15', text: 'Three Wicklings on any row make a Flotilla: the Drummer then deals 1 to every enemy minion. Needs four free slots.' },
+  { a: 'K05', b: 'N27', text: 'Three Wicklings, then the Runner draws a card. Needs four free slots.' },
+  { a: 'N03', b: 'N27', text: 'Two Wicklings beside a minion you already have make three: the Runner then draws a card.' },
+  { a: 'N03', b: 'T15', text: 'Two Wicklings beside a minion you already have make three: the Cantor then gives all of them a Shell.' },
+  { a: 'N03', b: 'K15', text: 'Two Wicklings beside a minion you already have make three: the Drummer then deals 1 to every enemy minion.' },
+  { a: 'N20', b: 'T15', text: 'Night Ferry and its two Wicklings one turn, the Cantor the next: every one of them gains a Shell.', turns: 2 },
+  { a: 'T15', b: 'N22', text: 'Shell the row with the Cantor, then the Muster makes the shelled minions +2/+2 for good.', turns: 2 },
   { a: 'K05', b: 'K10', text: 'Three Wicklings one turn, the Gong the next: +2 attack each and a card. They cannot attack the turn they arrive, so this takes two turns.', turns: 2 },
   { a: 'N03', b: 'N22', text: 'Two Wicklings, then the Muster makes every minion you have +2/+2 for good.' },
   { a: 'N04', b: 'N06', text: 'Play the Runner one turn and Chalk it the next: a 3/3 that still has its Shell.', turns: 2 },
@@ -163,6 +181,7 @@ export function combos(deck, max = 3) {
       if (a === b || listed.has(a + b)) continue;
       const e = CARDS[a];
       if (d.slipstream && e.type === 'spell' && e.cost <= 2) pairs.push({ a, b, text: `Play ${e.name} first and ${d.name} gets its Slipstream bonus: ${bonusText(d, 'Slipstream')}${e.target ? ` ${e.name} needs a legal target.` : ''}` });
+      else if (d.flotilla && e.type === 'spell' && (e.spell || []).some((o) => o.op === 'summon')) pairs.push({ a, b, text: `${e.name} fills the row first and ${d.name} gets its Flotilla bonus: ${bonusText(d, 'Flotilla')}` });
       else if (d.salvage && e.type === 'minion' && e.kw.includes('surge')) pairs.push({ a, b, text: `If ${e.name} dies attacking a minion the turn it arrives, ${d.name} gets its Salvage bonus: ${bonusText(d, 'Salvage')}` });
     }
   }

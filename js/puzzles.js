@@ -94,6 +94,38 @@ export const PUZZLES = Object.freeze([
     solution: [{ play: 'T02', target: 'fh' }, { play: 'T03' }, { power: 'fh' }],
     trap: [{ play: 'T05' }, { play: 'T02', target: 'fh' }, { play: 'T03' }],
   },
+  // Round 11: one position for each conditional keyword. The order of the same cards decides it.
+  {
+    id: 'wreck-and-rebuild', title: 'Wreck and Rebuild', level: 2, goal: 'end',
+    brief: 'Clear the enemy row and end the turn with five minions of your own.',
+    hint: 'Salvage only pays if one of your minions has already died this turn. One of your three is cheap enough to lose.',
+    keepers: ['iva', 'oru'], mana: 3,
+    me: { hand: ['N25'], board: ['N02', 'N05', 'N01'] },
+    foe: { board: [['N05', { hp: 2 }]] },
+    test: (s) => s.players[1].board.length === 0 && s.players[0].board.length === 5,
+    solution: [{ attack: 'f0', target: 'e0' }, { play: 'N25' }],
+    trap: [{ play: 'N25' }, { attack: 'f1', target: 'e0' }],
+  },
+  {
+    id: 'second-voice', title: 'Second Voice', level: 2, goal: 'win',
+    brief: 'Defeat Oru this turn. He has 7 health and a Guard.',
+    hint: 'Furnace Soloist only sings after a spell. You hold two spells: play at least one of them before her.',
+    keepers: ['iva', 'oru'], mana: 6,
+    me: { hand: ['K14', 'K04', 'K02'], board: ['N05'] },
+    foe: { hero: { hp: 7 }, board: ['N01'] },
+    solution: [{ play: 'K04', target: 'e0' }, { play: 'K14' }, { play: 'K02', target: 'f0' }, { attack: 'f0', target: 'eh' }],
+    trap: [{ play: 'K14' }, { play: 'K04', target: 'e0' }, { play: 'K02', target: 'f0' }, { attack: 'f0', target: 'eh' }],
+  },
+  {
+    id: 'full-sail', title: 'Full Sail', level: 3, goal: 'win',
+    brief: 'Defeat Oru this turn. Two wounded Guards stand in the way.',
+    hint: 'Slag Drummer needs three minions already on your row before he arrives. You have two, and a basket.',
+    keepers: ['iva', 'oru'], mana: 5,
+    me: { hand: ['K15', 'N03'], board: ['K06', 'N05'] },
+    foe: { hero: { hp: 5 }, board: [['N01', { hp: 1 }], ['N01', { hp: 1 }]] },
+    solution: [{ play: 'N03' }, { play: 'K15' }, { attack: 'f0', target: 'eh' }, { attack: 'f1', target: 'eh' }],
+    trap: [{ play: 'K15' }, { play: 'N03' }, { attack: 'f0', target: 'e0' }, { attack: 'f1', target: 'e0' }],
+  },
 ]);
 export const PUZZLE_IDS = Object.freeze(PUZZLES.map((p) => p.id));
 export const puzzleById = (id) => PUZZLES.find((p) => p.id === id) || null;

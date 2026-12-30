@@ -755,3 +755,61 @@ Source: `docs/评审-20261231-0212.md`, "Round 10 — Slipstream, Spell Combinat
 ### Next concrete task
 
 No prompt is left in `docs/评审-20261231-0212.md`. Round 11 follows the next Codex review if there is one; otherwise the player feedback: two or three challenges built on Salvage and Slipstream, a look at Squall Skiff, and richer effects for multi-card turns.
+
+---
+
+## Round 11 of 17 · No review prompt left: player feedback of 2026-12-31 (Flotilla, challenges for the conditional keywords, chain and finishing effects) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round, and `docs/评审-20261231-0212.md` has no prompt after its Round 10. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` (more visual and particle effects; more decks, keywords, archetypes, synergies and combos) and the round 10 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Flotilla in the engine** (`js/engine.js`): a card's `flotilla` op list runs after its own effect when its owner had three or more minions in play **before** the card was played (`FLOTILLA_SIZE = 3`), so a minion never counts itself and a summoning spell never counts its own Wicklings. The play event carries `flotilla: true/false`; a `flotilla` event is emitted only when the bonus happens. `flotillaReady(state, seat)` is the query the table uses. Unlike Salvage and Slipstream it reads the board and not the turn's history, so it needs no new stored field; no card ID appears in the engine.
+- **Three collectible cards** (`js/cards.js`), 57 designs plus the two generated ones:
+  - N27 Pennant Runner, common, 2 mana 2/1. Flotilla: Draw one.
+  - K15 Slag Drummer, Kiln, 4 mana 4/3. Flotilla: Deal 1 damage to all enemy minions.
+  - T15 Tidewall Cantor, Tide, 4 mana 3/4. Flotilla: Give your other minions Shell.
+  Each has its own SVG scene in `js/art.js` (a runner carrying a pennant; a drummer over a lit drum; a cloaked singer raising three arcs of water).
+- **On the table** (`js/ui.js`, `css/style.css`): a pennant marker on Flotilla cards in hand, grey until the row holds three, then lit amber and waving, with the state in the card's label and an inspection line. When the row reaches three on the player's turn, three pennants rise over each such card and "Flotilla ready" appears once. When the bonus happens, pennants rise over the minion, every other minion on that side lifts a few particles, the keyword is named and the ledger gets a line. The pennant, Salvage's round marker and Slipstream's diamond differ in shape and colour.
+- **Chain counter**: the third and every later card the player plays in one turn shows "Chain ×N" over the channel, larger and warmer up to six, with more particles from the hand each step, a ring from the fourth and a wash of crew light from the fifth. It is a display of what already happened; nothing reads it. Reduced motion keeps the label and drops the particles, ring and wash.
+- **Finishing blow**: the losing keeper sends out three widening rings with the winner's particles and one short shake before the result sheet. Reduced motion skips it.
+- **Three challenges** (`js/puzzles.js`), eleven in all: Wreck and Rebuild (Salvage, end the turn with five minions), Second Voice (Slipstream, lethal through a Guard), Full Sail (Flotilla, lethal through two Guards). In each the scripted trap plays the same cards as the solution in another order and fails.
+- **Two sample lists**, twelve in all: Lantern Parade (Kiln flotilla) and Pennant Fleet (Tide flotilla). Both can be played, copied and chosen for the opponent.
+- **Deck advice** (`js/insight.js`): a `flotilla` role; `flotPlan` when the list holds Flotilla cards and enough cards that summon by spell or Arrival, `flotFew` with cards to add when it does not, `flotAdd` for a summoner list without the keyword. Seven hand-written Flotilla combos, and any summoning spell before any Flotilla card is found from the definitions.
+- **Search and help**: "flotilla" works in the collection search and the keyword filter; the help sheet lists eight keywords from the same table.
+- **Opponent**: no new evaluation term. The bot's lookahead plays cards through the engine, so it sees the bonus whenever the row is already at three or one play fills it (fixtures below).
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Pennant Runner began as a 2/2. With it the first drafts of both lists won 60 to 67% against the ten earlier lists (20 games each); it is now 2/1.
+- Lists as shipped, one list against the ten earlier lists, 40 games each: Lantern Parade 54.8%, Pennant Fleet 52.5%. A Kiln draft with Bellows Moth and Highwind Muster won 64.5% and was dropped; a draft with Cinder Net for Redshift Gong won 43.3%.
+- `node tests/sim-archetypes.mjs 20` (twelve lists, 20 games a cell, 0 failures, 167 s): overall Festival Rush 52.7, Long Watch 54.5, Quick Hands 39.5, Slow Forge 65.0, Deep Ledger 40.9, Glass Tide 49.5, Ash Exchange 49.5, Wrecklight Watch 50.0, Bellstorm 38.6, Rainwake Choir 50.0, **Lantern Parade 51.4, Pennant Fleet 58.2**. Median 24.2 turns, first seat 55%. Twenty games a cell is noisy (roughly ±11 points a cell).
+- Worst cells for the new lists at that sample: Lantern Parade 0% against Long Watch and 20% against Slow Forge; Pennant Fleet 90% against Bellstorm and 80% against Festival Rush.
+- Bonus rate when the bot plays the card (72 games a list): Slag Drummer 73%, Pennant Runner 66% in Lantern Parade; Tidewall Cantor 59%, Pennant Runner 56% in Pennant Fleet.
+
+### Tests run and observed results
+
+- `npm test`: **217 passed, 0 failed** (was 198). New file `tests/flotilla.test.mjs`, 16 tests: counts, the threshold from both sides, self and own-Wickling exclusion, enemy minions not counting, Cantor's Shells, a death switching it off, independence from Salvage and Slipstream, two bot fixtures at standard and expert, the three challenges, the two lists, the advice and twenty bot duels. Older files had their counts updated (57 designs, 27 commons, 15 a crew, eight keywords, twelve lists, ten recipes).
+- New `tests/flotilla-browser.mjs` at **390×844, 320×568, 844×390 and 1440×900: 0 problems each**. It covers the marker off and on, "Flotilla ready" once, pennants, the inspection line, the Drummer's sweep and ledger line, Chain ×3 and ×4, no cue on a short row, the finishing rings, cleanup, the same again with reduced motion, the two recipes, art and bold keyword, the advice and Combos, search and filter, the full card, and the three challenges failed by the trap and solved by the solution through the page.
+- `tests/flotilla-browser.mjs` at 768×1024: 0 problems.
+- Regressions at 390×844, **0 problems**: `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `lifecycle-browser`; `browser` (a full match per starter) at 1440×900.
+- `feel-browser` and `recipe-duel-browser` each failed their first run on a stale expectation in the test itself (nine help lines for keywords, now ten; the deck-name pattern listed only the round 10 recipes). After the expectations were updated both passed with 0 problems. `recipe-duel-browser` played one full duel through the page with each of four recipes: Bellstorm, Rainwake Choir and Lantern Parade won, Pennant Fleet lost, all reached the result sheet.
+- Looked at by eye at 390×844: the hand with lit pennants, the board after a four-card turn, the Tidewall Cantor sheet.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- Pennant Fleet is on the strong side in bot play (58% at a small sample) and Lantern Parade is polarised: it barely wins against Long Watch. Neither was tuned further.
+- The bot does not hold a Flotilla card for a later turn when the row is short, and plays it plain about a third of the time.
+- The chain label was confirmed in the page's element log; the screenshot taken after the turn settled does not show it, so its look on a real screen is unreviewed.
+- The pennant marker is small on a 320 px wide hand.
+- Carried over, not addressed: Squall Skiff is weak without its bonus; Slow Forge is the strongest list (65%) and Bellstorm and Quick Hands the weakest (39%); the bot plays Slipstream cards plain about six times in ten; three-card lines are not described in Combos; first-game tips do not mention the conditional keywords.
+- `presentation-browser` and `table-browser` were not run this round.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/flotilla-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now plays four recipes (about four minutes).
+
+### Next concrete task
+
+Round 12 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down, Bellstorm and Quick Hands up, Lantern Parade against Long Watch), teach the bot to hold a conditional card when the condition is one play away next turn, and add effects for spell impacts and row-wide buffs.

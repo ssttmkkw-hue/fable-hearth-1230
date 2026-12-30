@@ -40,6 +40,9 @@ const TABLE = {
   // round 10: the three Slipstream cards
   N26: ['Squall Skiff', 3, '3/2', 'Slipstream: Gain Shell.'], K14: ['Furnace Soloist', 3, '3/3', 'Slipstream: Deal 2 damage to the enemy hero.'],
   T14: ['Rainwake Conductor', 4, '3/4', 'Slipstream: Give your other minions +1/+1.'],
+  // round 11: the three Flotilla cards
+  N27: ['Pennant Runner', 2, '2/1', 'Flotilla: Draw one.'], K15: ['Slag Drummer', 4, '4/3', 'Flotilla: Deal 1 damage to all enemy minions.'],
+  T15: ['Tidewall Cantor', 4, '3/4', 'Flotilla: Give your other minions Shell.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -49,10 +52,11 @@ test('catalog matches the brief: names, costs, bodies, text, crews and keyword f
     eq(d.name, name, id); eq(d.cost, cost, id); eq(d.text, text, id);
     eq(d.type === 'spell' ? 'S' : `${d.atk}/${d.hp}`, body, id);
     eq(d.crew, { N: 'common', K: 'kiln', T: 'tide' }[id[0]], id);
-    if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text.replace(/Slipstream:.*$/, '')), `${id} ${k}`);
+    if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text.replace(/(Slipstream|Flotilla):.*$/, '')), `${id} ${k}`);
     eq(!!d.arrival, text.includes('Arrival:'), id + ' arrival');
     eq(!!d.lastLight, text.includes('Last Light:'), id + ' last light');
     eq(!!d.salvage, text.includes('Salvage:'), id + ' salvage');
+    eq(!!d.flotilla, text.includes('Flotilla:'), id + ' flotilla');
     eq(!!d.slipstream, text.includes('Slipstream:'), id + ' slipstream');
     assert.ok(ART_IDS.includes(id), id + ' has its own illustration');
   }
@@ -334,6 +338,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 56);
+  eq(seen.size, 59);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

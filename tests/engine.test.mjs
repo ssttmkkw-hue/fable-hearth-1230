@@ -7,9 +7,9 @@ import { fixture, act, hand, unit, duel, DECKS } from './helpers.mjs';
 
 const eq = assert.equal;
 
-test('catalog: 54 collectible designs, presets are 24 legal cards', () => {
-  eq(COLLECTIBLE.length, 54);
-  eq(COLLECTIBLE.filter((id) => CARDS[id].crew === 'common').length, 26);
+test('catalog: 57 collectible designs, presets are 24 legal cards', () => {
+  eq(COLLECTIBLE.length, 57);
+  eq(COLLECTIBLE.filter((id) => CARDS[id].crew === 'common').length, 27);
   for (const d of Object.values(PRESETS)) {
     eq(d.cards.length, 24);
     const crew = KEEPERS[d.keeper].crew;

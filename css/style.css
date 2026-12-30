@@ -980,3 +980,35 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .cb-pair button { min-height: 30px; padding: 0 9px; border-radius: 99px; font: 700 .76rem var(--sans); color: #fff; background: #ffffff1c; border: 1px solid #ffffff4a; position: relative; }
 .cb-pair button::after { content: ""; position: absolute; inset: -6px -1px; }
 .cb-text b { color: #ffdf9e; }
+
+/* ---------- Round 11: Flotilla, chain counter ---------- */
+/* The marker on a Flotilla card in hand: a hollow pennant until three of your minions are in play, then a lit one. */
+.c-flot { position: absolute; top: -.4em; right: -.35em; width: 1.6em; height: 1.6em; font-size: 1.15em; z-index: 3; display: grid; place-items: center; pointer-events: none; filter: drop-shadow(0 .1em .15em #000c); }
+.c-flot::before { content: ""; position: absolute; inset: 0; clip-path: polygon(8% 4%, 100% 34%, 8% 66%); background: #8f95b8; }
+.c-flot::after { content: ""; position: absolute; left: 0; top: 0; width: .2em; height: 100%; border-radius: .1em; background: #8f95b8; }
+.c-flot i { position: absolute; inset: 0; clip-path: polygon(20% 18%, 78% 34%, 20% 52%); background: #171a33; z-index: 1; }
+.card.flot-on .c-flot::before { background: linear-gradient(100deg, #fff3c4, #ffb24a 55%, #ff6f61); }
+.card.flot-on .c-flot::after { background: #fff3c4; }
+.card.flot-on .c-flot i { background: linear-gradient(100deg, #fff8dc, #ffd27a); }
+.card.flot-on .c-flot { animation: flot-wave 1.6s ease-in-out infinite; transform-origin: 0 50%; filter: drop-shadow(0 0 .35em #ffb24a) drop-shadow(0 .1em .15em #000c); }
+.card.in-hand.flot-on { box-shadow: 0 0 0 .16em #ffc46b, 0 0 1em #ff8f5aaa, 0 .3em .8em #000a; }
+.card.in-hand.flot-on.playable { box-shadow: 0 0 0 .18em #ffe27a, 0 0 0 .36em #ff9a6b, 0 0 1.3em #ffc46bcc, 0 .3em .8em #000a; }
+.card.flot-wake { animation: flot-wake .7s ease-out; }
+@keyframes flot-wave { 50% { transform: skewY(-9deg) scale(1.1); } }
+@keyframes flot-wake { 30% { filter: brightness(1.5) saturate(1.2); translate: 0 -.45em; rotate: -2deg; } 60% { rotate: 1.5deg; } }
+.flot-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px dashed #8f95b8; color: #c9cde6; background: #ffffff0d; }
+.flot-note.on { border: 1px solid #ffb24a; color: #fff6e0; background: #8a4a1855; font-weight: 600; }
+.flot-note.on::before { content: "\2713  "; color: #ffc46b; }
+.pop.kw-flotilla { background: linear-gradient(100deg, #fff6d8, #ffc46b 55%, #ff8f6b); border-color: #6b2a12; }
+.flot-flags { position: absolute; width: var(--w, 90px); height: calc(var(--w, 90px) * .8); margin: calc(var(--w, 90px) * -.4) 0 0 calc(var(--w, 90px) * -.5); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 6; }
+.flot-flags b { position: relative; width: 26%; height: 70%; border-left: 2px solid #fff3c4; opacity: 0; animation: flot-rise var(--ms, 560ms) cubic-bezier(.2, .8, .3, 1) both; }
+.flot-flags b::after { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 46%; clip-path: polygon(0 0, 100% 50%, 0 100%); background: linear-gradient(100deg, #fff3c4, #ffb24a 60%, #ff6f61); }
+.flot-flags b:nth-child(2) { height: 100%; animation-delay: calc(var(--ms, 560ms) * .14); }
+.flot-flags b:nth-child(3) { animation-delay: calc(var(--ms, 560ms) * .28); }
+@keyframes flot-rise { 0% { transform: translateY(60%) scaleY(.3); opacity: 0; } 35% { opacity: 1; } 70% { transform: translateY(-8%) scaleY(1); opacity: 1; } 100% { transform: translateY(-30%) scaleY(1); opacity: 0; } }
+/* Chain counter: the third and later card of one turn, larger and warmer each step. */
+.pop.chain { text-transform: none; letter-spacing: .04em; background: linear-gradient(#fffdf2, #ffe9a8); border-color: #6b4a12; color: #3a2408; z-index: 7; }
+.pop.chain-4 { font-size: clamp(.82rem, 3.9vw, 1.08rem); background: linear-gradient(#fff6d0, #ffcf6b); }
+.pop.chain-5 { font-size: clamp(.92rem, 4.4vw, 1.22rem); background: linear-gradient(#fff0c0, #ffab52); box-shadow: 0 0 1em #ffc46bcc; }
+.pop.chain-6 { font-size: clamp(1.02rem, 4.9vw, 1.36rem); background: linear-gradient(#fff, #ffd76b 40%, #ff7f50); box-shadow: 0 0 1.4em #ffb24a; color: #2a1204; }
+@media (prefers-reduced-motion: reduce) { .card.flot-on .c-flot, .card.flot-wake { animation: none; } }

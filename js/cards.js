@@ -42,6 +42,8 @@ const common = [
   minion('N25', 'Quay Scavenger', 3, 2, 3, 'Salvage: Summon two Wicklings.', { salvage: [SUMMON(2)] }),
   // Round 10: Slipstream. `slipstream` ops run after the card's own effect when its owner played a spell earlier this turn.
   minion('N26', 'Squall Skiff', 3, 3, 2, 'Slipstream: Gain Shell.', { slipstream: [{ op: 'grant', who: 'self', kw: ['shell'] }] }),
+  // Round 11: Flotilla. `flotilla` ops run after the card's own effect when its owner already had three or more minions in play.
+  minion('N27', 'Pennant Runner', 2, 2, 1, 'Flotilla: Draw one.', { flotilla: [DRAW(1)] }),
 ];
 
 const kiln = [
@@ -59,6 +61,7 @@ const kiln = [
   spell('K12', 'Foundry Comet', 6, 'Deal 6 damage to an enemy character.', [D(6)], { target: 'enemyChar' }),
   spell('K13', 'Cinder Net', 2, 'Deal 2 damage to an enemy minion. Salvage: Draw one.', [D(2)], { target: 'enemyMinion', salvage: [DRAW(1)] }),
   minion('K14', 'Furnace Soloist', 3, 3, 3, 'Slipstream: Deal 2 damage to the enemy hero.', { slipstream: [D(2, 'enemyHero')] }),
+  minion('K15', 'Slag Drummer', 4, 4, 3, 'Flotilla: Deal 1 damage to all enemy minions.', { flotilla: [D(1, 'allEnemyMinions')] }),
 ];
 
 const tide = [
@@ -76,6 +79,7 @@ const tide = [
   minion('T12', 'Monsoon Engine', 7, 5, 7, 'Arrival: Gain 5 armor. Guard.', { kw: ['guard'], arrival: [{ op: 'armor', n: 5 }] }),
   minion('T13', 'Breakwater Keeper', 4, 3, 4, 'Guard. Salvage: Gain +2/+2.', { kw: ['guard'], salvage: [{ op: 'buff', who: 'self', atk: 2, hp: 2 }] }),
   minion('T14', 'Rainwake Conductor', 4, 3, 4, 'Slipstream: Give your other minions +1/+1.', { slipstream: [{ op: 'buff', who: 'otherFriendly', atk: 1, hp: 1 }] }),
+  minion('T15', 'Tidewall Cantor', 4, 3, 4, 'Flotilla: Give your other minions Shell.', { flotilla: [{ op: 'grant', who: 'otherFriendly', kw: ['shell'] }] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -171,6 +175,17 @@ export const RECIPES = Object.freeze({
     blurb: 'Build a row with Lantern Tender, Wick Basket and Night Ferry, then play a cheap spell and Rainwake Conductor in one turn: every other minion keeps +1/+1. Highwind Muster finishes. A sweep before the payoff hurts.',
     cards: twice('N03 N06 N07 N08 N16 N20 N22 N26 T05 T07 T08 T14'),
   },
+  // Round 11: the two Flotilla lists. Measured 55% and 52% against the ten earlier lists (docs/progress.md, round 11).
+  'recipe-iva-parade': {
+    id: 'recipe-iva-parade', keeper: 'iva', name: 'Lantern Parade', style: 'Kiln flotilla',
+    blurb: 'Fill the row with Wick Basket, Tin Parade and Lantern Tender, then play the Flotilla cards onto three minions: Pennant Runner draws and Slag Drummer deals 1 to every enemy minion. Chime Captain and the Gong finish. A sweep empties the row and the bonuses with it.',
+    cards: twice('N03 N05 N07 N16 N20 N27 K01 K04 K05 K07 K10 K15'),
+  },
+  'recipe-oru-fleet': {
+    id: 'recipe-oru-fleet', keeper: 'oru', name: 'Pennant Fleet', style: 'Tide flotilla',
+    blurb: 'Lantern Tender, Wick Basket and Night Ferry put three minions down; Tidewall Cantor then gives every one of them a Shell and Pennant Runner draws. Highwind Muster makes the shelled row permanent. Slow to start and short of answers to one large minion.',
+    cards: twice('N03 N07 N16 N20 N22 N27 T01 T03 T05 T07 T08 T15'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -182,4 +197,5 @@ export const KEYWORDS = Object.freeze({
   lastLight: { name: 'Last Light', text: 'Happens once when this minion is destroyed.' },
   salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
   slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
+  flotilla: { name: 'Flotilla', text: 'A bonus you get if you already have three or more minions in play. Build the row first, then this card.' },
 });

@@ -924,6 +924,7 @@ function salvageNote(def) {
 const COND = [
   { key: 'salvage', cls: 'salv', ready: E.salvageReady, label: T.salvageLabel, on: T.salvageOn, off: T.salvageOff },
   { key: 'slipstream', cls: 'slip', ready: E.slipReady, label: T.slipLabel, on: T.slipOn, off: T.slipOff },
+  { key: 'flotilla', cls: 'flot', ready: E.flotillaReady, label: T.flotLabel, on: T.flotOn, off: T.flotOff },
 ];
 function condOf(def) { return COND.find((c) => def[c.key]); }
 /** Slipstream's own shape: one curved ribbon of light that crosses the point and is gone. */
@@ -932,6 +933,38 @@ function ribbonPass(pt, width = 120, ms = 520) {
   const n = fxNode('slip-ribbon', pt.x, pt.y, dur(ms) + 60);
   n.style.setProperty('--w', Math.round(width) + 'px');
   n.style.animationDuration = dur(ms) + 'ms';
+}
+/** Flotilla's own shape: three small pennants that run up side by side and are gone. */
+function pennants(pt, width = 90, ms = 560) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('flot-flags', pt.x, pt.y, dur(ms) + 160, '<b></b><b></b><b></b>');
+  n.style.setProperty('--w', Math.round(width) + 'px');
+  n.style.setProperty('--ms', dur(ms) + 'ms');
+}
+/** The row reaching three on my turn switches Flotilla on: the cards in hand that use it say so, once per change. */
+let flotWokeAt = 0;
+function flotWake(el) {
+  const pt = center(el), now = performance.now();
+  pennants(pt, el.offsetWidth * 1.5, 520);
+  pulse(el, 'flot-wake', 700);
+  if (now - flotWokeAt > 400) { flotWokeAt = now; pop(null, T.kwPop.flotReady, 'kw kw-flotilla', 0, { x: pt.x, y: pt.y - el.offsetHeight * 0.55 }); SND.cue('trigger'); }
+}
+/**
+ * Chain: the third and every later card I play in one turn is counted aloud over the channel, and the
+ * hand throws up more sparks each time. Purely a display of what already happened; no rule reads it.
+ */
+function chainCue(n, crew) {
+  if (n < 3) return;
+  const c = center($('ribbon')), at = { x: c.x, y: c.y - 26 };
+  const tier = Math.min(n, 6);
+  pop(null, T.chain(n), `kw chain chain-${tier}`, 0, at);
+  SND.cue('stoke');
+  if (reduced.matches) return;
+  const hand = $('hand'), r = hand.getBoundingClientRect();
+  const base = { x: r.left + r.width / 2, y: r.top + 6 };
+  P.emit(base, crew, { mode: 'up', count: 4 + tier * 2, spread: Math.min(r.width * 0.45, 150), ms: 420 + tier * 30 });
+  if (n >= 4) { ring(at, crew === 'tide' ? 'water' : 'brass', 480); P.emit(at, crew, { mode: 'out', count: 4 + tier, spread: 50 + tier * 6, ms: 380 }); }
+  if (n >= 5) flare(crew === 'tide' ? 'tide' : 'kiln');
 }
 /** A keyword taking effect is named where it happens, so the rule is read off the board. */
 function kwPop(id, key, at = null, delay = 0) { pop(id, T.kwPop[key], 'kw kw-' + key, delay, at); }
@@ -985,6 +1018,7 @@ async function animate(ev) {
   const entry = logEvent(ev);
   switch (ev.t) {
     case 'turn':
+      G.chain = 0;
       show(ev.snap);
       banner(ev.pl === me ? T.yourTurn : T.oppTurn, ev.pl === me);
       SND.cue(ev.pl === me ? 'myTurn' : 'oppTurn');
@@ -1056,6 +1090,7 @@ async function animate(ev) {
         });
         if (ready.length) SND.cue('trigger');
       }
+      if (mine && ev.snap.phase === 'main') { G.chain = (G.chain || 0) + 1; chainCue(G.chain, KEEPERS[ev.snap.players[me].keeper].crew); }
       break;
     }
     case 'power': {
@@ -1185,6 +1220,22 @@ async function animate(ev) {
       await sleep(320);
       break;
     }
+    case 'flotilla': {
+      // three pennants run up over the card that earned its bonus; the draw, damage or Shells follow as their own event
+      show(ev.snap);
+      const at = (ev.minion && posOf(ev.src)) || center($('ribbon'));
+      const tok = ev.minion && elFor(ev.src);
+      const crew = CARDS[ev.card].crew;
+      pennants(at, (tok ? tok.offsetWidth : 70) * 1.7, 520);
+      // the rest of the row answers: a small lift of sparks from every other minion on that side
+      if (!reduced.matches) for (const m of ev.snap.players[ev.pl].board) if (m.iid !== ev.src) { const p2 = posOf(m.iid); if (p2) P.emit(p2, crew, { mode: 'up', count: 3, spread: 22, ms: 320 }); }
+      if (ev.minion) flash(ev.src, 'calls', 460);
+      kwPop(null, 'flotilla', at);
+      if (!ev.minion || reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(340);
+      break;
+    }
     case 'trigger': {
       const m = marks.get(ev.src);
       if (m) { m.el.classList.add('fire'); kwPop(null, 'lastLight', { x: m.x, y: m.y }); SND.cue('trigger'); after(() => { m.el.remove(); }, dur(700)); }
@@ -1199,6 +1250,12 @@ async function animate(ev) {
       SND.cue(ev.winner === 'draw' ? 'drawn' : ev.winner === me ? 'win' : 'lose');
       if (ev.winner !== 'draw') ring(posOf('h' + ev.winner), 'beacon', 650);
       for (const pl of lost) burst(posOf('h' + pl), 'paper', 14, 80, 520);
+      // the decisive blow: three widening rings from the fallen beacon and the winner's colours raining outward
+      if (ev.winner !== 'draw' && !reduced.matches) {
+        const fallen = posOf('h' + (1 - ev.winner)), wc = KEEPERS[ev.snap.players[ev.winner].keeper].crew;
+        [0, 150, 300].forEach((d, i) => after(() => { ring(fallen, i === 1 ? 'beacon' : wc === 'tide' ? 'water' : 'brass', 520 + i * 90); P.emit(fallen, wc, { mode: 'out', count: 10, spread: 70 + i * 34, ms: 460 + i * 60 }); }, dur(d)));
+        const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400);
+      }
       endCard(ev.winner === 'draw' ? 'draw' : ev.winner === me ? 'win' : 'lose');
       flare(ev.winner === me ? KEEPERS[ev.snap.players[me].keeper].crew : 'dark');
       await sleep(1150);
@@ -1364,8 +1421,10 @@ function render() {
     if (cond) {
       const on = cond.ready(v, me);
       if (el.classList.contains(cond.cls + '-on') !== on || !el.dataset[cond.cls]) {
+        const was = el.dataset[cond.cls];
         el.classList.toggle(cond.cls + '-on', on);
         el.dataset[cond.cls] = on ? 'on' : 'off';
+        if (cond.key === 'flotilla' && on && was === 'off') flotWake(el);
         el.setAttribute('aria-label', `${cardLabel(def)} ${on ? cond.label.on : cond.label.off}`);
       }
     }

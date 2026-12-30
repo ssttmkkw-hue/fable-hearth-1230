@@ -71,6 +71,10 @@ export const salvageReady = (s, pl) => s.active === pl && s.phase === 'main' && 
 /** Slipstream: has this seat already played a spell since the current turn began? */
 export const slipReady = (s, pl) => s.active === pl && s.phase === 'main' && !!s.players[pl].spells;
 
+/** Flotilla: does this seat have three or more minions in play right now? */
+export const FLOTILLA_SIZE = 3;
+export const flotillaReady = (s, pl) => s.active === pl && s.phase === 'main' && s.players[pl].board.length >= FLOTILLA_SIZE;
+
 export function findChar(s, id) {
   for (let pl = 0; pl < 2; pl++) {
     const p = s.players[pl];
@@ -451,13 +455,16 @@ function resolve(s, a) {
       // Slipstream likewise: only a spell played before this card counts, so a spell never enables itself.
       const slipstream = !!def.slipstream && !!p.spells;
       if (def.type === 'spell') p.spells = (p.spells || 0) + 1;
+      // Flotilla counts the row before this card lands, so a minion never counts itself and a
+      // summoning spell never counts its own Wicklings.
+      const flotilla = !!def.flotilla && p.board.length >= FLOTILLA_SIZE;
       if (def.type === 'minion') {
         const slot = a.slot === undefined ? p.board.length : a.slot;
         p.board.splice(slot, 0, makeMinion(s, card.id, card.iid));
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target, salvage, slipstream });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target, salvage, slipstream, flotilla });
         if (def.arrival) runOps(s, def.arrival, ctx);
       } else {
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target, salvage, slipstream });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target, salvage, slipstream, flotilla });
         ctx.src = p.hero.id;
         runOps(s, def.spell, ctx);
       }
@@ -468,6 +475,10 @@ function resolve(s, a) {
       if (slipstream && s.phase !== 'over') {
         emit(s, { t: 'slipstream', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
         runOps(s, def.slipstream, { ...ctx, fx: 'slipstream' });
+      }
+      if (flotilla && s.phase !== 'over') {
+        emit(s, { t: 'flotilla', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
+        runOps(s, def.flotilla, { ...ctx, fx: 'flotilla' });
       }
       return;
     }

@@ -326,7 +326,7 @@ function reach(s, pl, root) {
   for (const c of p.hand) {
     if (!root.hand.has(c.iid)) continue;
     const def = CARDS[c.id];
-    for (const op of [...(def.spell || []), ...(def.arrival || []), ...(def.salvage || []), ...(def.slipstream || [])]) {
+    for (const op of [...(def.spell || []), ...(def.arrival || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || [])]) {
       if (op.who === 'self') continue; // lands resting: adds nothing this turn
       if (op.op === 'damage' && (op.who === 'enemyHero' || (op.who === 'target' && def.target === 'enemyChar'))) dmg += op.n;
       else if (op.op === 'tempAtk' || op.op === 'buff') {
