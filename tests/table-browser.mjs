@@ -148,7 +148,8 @@ check(lay.statPx >= 14, `token stats ${lay.statPx}px`);
   const id = await iid(4), p = await cardPoint(id), before = await snap();
   await P.tap(p);
   await wait(250);
-  if (lay.crowded) {
+  const wide = await page.evaluate(() => matchMedia('(min-width: 1100px) and (min-height: 620px)').matches);
+  if (lay.crowded && !(wide && !TOUCH)) {
     check(!!(await page.$('.picker')), 'crowded hand tap should open the picker');
     await shot('picker');
     const pk = await page.evaluate(() => {
@@ -164,6 +165,13 @@ check(lay.statPx >= 14, `token stats ${lay.statPx}px`);
     await page.click('.inspect [data-close]');
     check(!!(await page.$('.picker')), 'Back returns to the picker');
     await page.keyboard.press('Escape');
+  } else if (wide && !TOUCH) {
+    // wide layout with a mouse: the click picks the card up (the rail shows it in full) instead of opening a sheet
+    const st = await page.evaluate(() => ({ sel: window.__wh.sel, sheet: !document.getElementById('overlay').hidden, rail: !!document.querySelector('#rail-inspect .card.full'), chosen: !!document.querySelector('.card.in-hand.chosen') }));
+    check(st.sel && st.sel.card === id && !st.sheet && st.rail && st.chosen, 'desktop click picks the card up without a sheet: ' + JSON.stringify(st));
+    await shot('picked-up');
+    await page.keyboard.press('Escape');
+    check(!(await page.evaluate(() => window.__wh.sel)), 'Escape puts the card back');
   } else {
     check(!!(await page.$('.inspect')), 'hand tap should open the card');
     await shot('inspect');

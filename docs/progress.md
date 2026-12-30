@@ -366,3 +366,100 @@ One real defect found on the way: the interval pump could start a second chain o
 ### Next concrete task
 
 Review prompt 2 (V0.5, premium presentation). Round 4 already delivered much of it (48 illustrations, the motion table, scenery, audio, reduced motion), so start by reading that prompt against the running game and list what is actually missing. Expected candidates: hover and focus inspection on desktop without a modal, first-game guidance, distinct cues for Guard interception, Surge and temporary buffs, a victory and defeat sequence with match statistics, End Turn prominence, and a frame-timing measurement on a quiet machine. Then review prompt 3 (archetypes, deck guidance, difficulty levels, puzzles, game length).
+
+## Iteration 6 · Review prompt 2 of 3 (V0.5: premium presentation) · 2026-12-30
+
+Source: `docs/评审-20261230-1806.md`, "Iteration 2 — V0.5". The review was written against round 3, so most of its Tasks A to D were already delivered in round 4 (48 illustrations, the motion table, scenery, synthesized audio, reduced motion). This iteration read that prompt against the running game and did what was still missing. **Review prompt 2 is complete; prompt 3 (V0.6, strategic depth and replayability) is next.**
+
+### What was missing, and what was done
+
+| Prompt 2 asks for | State before | This iteration |
+|---|---|---|
+| Distinct feedback for Guard, Surge, Arrival, Last Light, temporary buffs, mana spending, fatigue | Guard and Shell were only static marks; Surge, Arrival and Last Light had no cue of their own; a temporary buff looked like a lasting one; mana just changed; fatigue was a number and a toast | Each has its own cue (below) |
+| Victory and defeat: decisive impact, clear message, match statistics, rematch and deck actions | Portraits lit or went dark, then a sheet with turns and health | A closing banner across the channel, sparks from the fallen beacon, a wash of light, then a sheet with five counted statistics and the running record |
+| First-game guidance | None | Contextual tips in the status ribbon and a How to Play sheet |
+| Hover and focus inspection on desktop, fewer modal interruptions | Hover filled the rail, but every click on a card opened a sheet with a Play button | A mouse click on the wide layout picks the card up; the board is the next click |
+| End Turn prominence | Brass button, glow when no moves remain | Also says "Enemy turn" and goes slate while the opponent plays; brighter with a check mark when nothing is left to do |
+| Responsive lighting accents during powerful effects | None | One overlay washes the table in the crew's colour for spells costing 4 or more, hits of 4 or more on a keeper, fatigue and the ending |
+| Frame-rate measurements | Round 4 had a table; iteration 5 could not measure on a busy host | Measured again (below) |
+
+### Completed
+
+- **Keyword cues** (`js/ui.js`, `css/style.css`), all driven by the same rule events as before and paced by the same timers:
+  - *Guard*: an attack aimed past a Guard is still refused with a toast, and now the Guards themselves answer: plate flash, the shield swells, a "Guard" tag over each. The same plate flash plays when a Guard lands, when a unit is given Guard, and at contact when a Guard takes a blow.
+  - *Surge*: speed lines across the unit as it lands and a "Surge" tag. *Shell*: a "Shell" tag on landing (the fracture was already there).
+  - *Arrival*: the unit flashes gold and is tagged "Arrival" before its effect starts. *Last Light*: the waiting mark is tagged "Last Light" as it fires.
+  - *Temporary buffs*: the number reads "+3 this turn" in ember orange with an ember flash, and the unit keeps a mark until the turn ends: an orange attack badge with a small ▲ above it (a shape, not colour alone). The unit's accessible label says how much of its attack lasts only this turn. Lasting buffs keep the gold "+1/+2".
+  - *Mana*: spent crystals empty one after another and "−3 mana" appears beside the count, for cards and for the power.
+  - *Fatigue*: "Fatigue 2" is named on the deck chip, a dark bead travels from the deck to the keeper, and the table dims at the edges for a moment.
+  - Six new synthesized cues (`js/audio.js`): guard plate, surge, trigger, stoke, fatigue, mana spent. 32 cues in all, still nothing sampled or loaded.
+- **Ending and statistics**: the word (Victory, Defeat, Draw) crosses the channel for about 1.1 s while the beacons change, then the result sheet opens with "The duel in numbers": damage to keeper, minions destroyed, cards played, health and armor gained, biggest hit, for both sides, the larger marked with a diamond as well as brightness. Turns, elapsed time and final health sit above it. The numbers are counted from the rule events (the ones the ledger is written from), including while the tab is hidden. Fatigue damage is not credited to the other side. The final exchange is a collapsible block, open on tall screens.
+- **Record**: finished duels are tallied as won, lost or drawn (a concession is a loss) in `windharbor.settings.v1`, shown on the result sheet and under the title on the home screen once there is one. Validated on load like the other settings; bot-driven `?auto=1` matches are not counted.
+- **First-game tips**: one line under the status text on your turn, chosen from the position: play a glowing card, attack with a glowing minion, new minions rest, the power, Guards first, End Turn when nothing is left. Each retires when you have done it once (stored with the settings), and the whole thing ends when all six are done. Nothing is blocked, nothing waits, and no extra element covers the board: the ribbon grows by a line.
+- **How to Play**: a sheet with five short rules, the keyword glossary and the three control schemes, reachable from the home screen and the battle menu, with "Show the tips again".
+- **Pick-up play (wide layout, mouse)**: the rail already shows the hovered card in full, so a click no longer opens a sheet. An untargeted spell, or a minion for an empty row, is picked up and the rows are outlined as the place to click; a minion for an occupied row goes to the gap chooser; a targeted card goes straight to aiming. A second click on the card, Cancel, Escape or a click elsewhere puts it back and spends nothing. An unaffordable card says why in a toast. Touch, narrower layouts and the keyboard keep the sheet with its Play button.
+- **End Turn** reads "Enemy turn" and is slate-coloured while the opponent plays.
+
+### Tests run and observed results
+
+- `npm test`: **125 passed, 0 failed** (was 124). New: tips and record are validated, stored, restored, capped, and kept in memory when writes are blocked.
+- `node tests/sim.mjs 300`: 300 finished, 0 illegal actions, 0 stalls, median 31 turns (rules and opponent were not changed this iteration; this is a regression run only).
+- **New `tests/feel-browser.mjs`**, headless Chrome through puppeteer-core: **0 problems at 390×844, 320×568, 844×390, 768×1024 and 1440×900.** Each run checks:
+  - the home help button (44 px, in view, no page scroll), the help sheet's content and that its button stays reachable;
+  - a tip on the first turn that fits inside the ribbon without pushing anything off screen; each of the six tips appearing in its position and retiring on the right action, including the Guard tip through real taps on the tokens; storage of the finished state; "Show the tips again";
+  - End Turn's label and disabled state across an opponent turn;
+  - a scripted turn that must produce every new cue (Guard refusal with tags and nothing spent, Surge lines, Arrival, temporary buff and its lasting mark, Guard plate on contact, Last Light, mana spent, light wash), an empty effects layer afterwards, and the mark cleared at end of turn; fatigue's tag and projectile;
+  - the ending: banner and beacon seen, result sheet within 4 s, every table cell equal to the counted number, the last point of damage counted, the win added to the stored record once (not again after reviewing the ledger), statistics reset on rematch, a concession counted as a loss, the record on home and after a reload;
+  - at 1440×900 only: pick-up play for an untargeted spell, a minion and a targeted spell with a real mouse, put back by second click and by Escape, the unaffordable card, and Enter still opening the sheet;
+  - under `prefers-reduced-motion`: the tags, numbers and marks are still shown, and no lines, projectiles, sparks or light wash.
+- Regressions, one run at a time, all five viewports each:
+  - `tests/table-browser.mjs`: **0 problems** (its desktop case now expects the pick-up instead of the sheet).
+  - `tests/decks-browser.mjs`: **0 problems**.
+  - `tests/lifecycle-browser.mjs`: **0 problems**.
+  - `tests/presentation-browser.mjs`: **0 problems at four of five viewports on the first pass**; 320×568 failed only the frame-timing check while the load average was 11.9, and passed in full when run again (frame table below).
+  - `tests/browser.mjs` (a full match per starter through the UI, rematch, concede, leave; now also checks the result statistics and the home record): **0 problems at all five viewports** on the second pass (the Iva match ran 39 turns and the Oru match 28 at every size; at 1440×900 the cards were played by pick-up, 24 and 20 times in the two full matches). On the first pass every match finished and every earlier check passed; the only failure was the new record check miscounting (see defects).
+- **Frame timing, busy turn** (two full rows, Kiln Spill with four Last Lights, Redshift Gong, five attacks, Foundry Comet; CPU throttled 4×; headless Chrome without a GPU). The host was shared: load average 6 to 12 on 8 cores during these runs.
+
+  | Viewport | Frames | Median | 95th pct | Worst | Over 33 ms | Over 50 ms | Load |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | 320×568 | 553 | 16.7 ms | 50.1 ms | 233 ms | 80 | 29 | 11.9 (failed the limit) |
+  | 320×568, run again | 715 | 16.7 ms | 16.8 ms | 50 ms | 10 | 0 | 6.7 |
+  | 390×844 | 648 | 16.7 ms | 33.4 ms | 183 ms | 34 | 12 | 8.2 |
+  | 844×390 | 681 | 16.7 ms | 33.2 ms | 117 ms | 20 | 10 | 10.9 |
+  | 768×1024 | 690 | 16.7 ms | 33.3 ms | 67 ms | 18 | 1 | 6.0 |
+  | 1440×900 | 700 | 16.7 ms | 33.3 ms | 83 ms | 20 | 3 | 5.9 |
+
+  The test's limit is a 95th percentile within two refresh intervals (33.4 ms). The numbers follow the host's load more than the build: the same size on the same files went from a 50 ms 95th percentile and a 233 ms worst frame at load 11.9 to 16.8 ms and 50 ms at load 6.7, which is as good as round 4's table (16.8 ms and 83 ms). One more run at 390×844 while unrelated processes had the load at 24 to 26 failed with a 50 ms 95th percentile and a 150 ms worst frame. So nothing here shows the new cues costing frames, and nothing proves they are free: a quiet machine was not available. This is a throttled desktop, not a phone.
+- Opponent pacing is unchanged (gaps 0.9 to 2.8 s over nine actions). All 32 cues scheduled on a running audio context. Opponent decision time in the page: 45 to 108 ms median on the first pass.
+- **Order of runs, for the record.** The suites ran one at a time. `table-browser`, `decks-browser`, `lifecycle-browser` and `presentation-browser` ran before the last style rule of the iteration was added (the result sheet's pinned buttons); `browser` and `feel-browser`, which exercise that sheet, ran after it at all five sizes. A final spot check on the finished files: `lifecycle-browser` at 1440×900 passed; at 320×568 it failed once ("broken animations: the turn never came back", a 30 s wall-clock wait) while the load average was about 25, then passed three times in a row at load 5 to 7. `presentation-browser` at 390×844 in that same loaded minute failed its two timing checks (decision time 181 ms median, frames as above) and nothing else. No JavaScript changed between the passing and failing runs.
+- Nested URL with reduced motion (`/repo/?auto=1&speed=6&seed=11`, 390×844): the bot-driven match reached the result sheet in 26 turns with its statistics; 13 requests, all inside the folder, none failed, no page or console errors; the bot match was not added to the record.
+- Reviewed by eye from screenshots: home with the help link at 390×844, 844×390 and 1440×900; the help sheet; the tip line at 320×568 and 390×844; the Guard refusal, Arrival and temporary-buff moments; the closing banner; the result sheet at 320×568 and 390×844; the picked-up card at 1440×900.
+
+### Defects found and fixed during self-test
+
+- Selecting an attacker cleared the tip in force, so the Guard tip could never retire in real play. The first version of the test missed it because it submitted the attack directly; the tip is now kept while something is selected and the test taps the tokens.
+- On 844×390 the help link wrapped below the fold on the home screen; in short landscape it now sits beside Play and Decks.
+- A Guard's shield swelled to 2.3× and hid the unit's art for a moment; it is 1.9× now.
+- At 320×568 the result sheet's buttons were pushed below the fold by the statistics table. They are pinned to the bottom of the sheet now, and the test checks that Rematch is in reach without scrolling.
+- Faults in the new checks themselves, not the game: two fixtures ran out of mana; one unit test expected an oversized record count to be dropped when the code caps it at 99,999 by design; the record check in `tests/browser.mjs` counted two duels where the session carried four across its two keeper passes.
+
+### Known issues and limits
+
+- **No person has played or listened to this build.** All checks are automated; touch is emulated; no physical phone; no screen-reader pass. The six new cues were verified as scheduled, never heard.
+- Frame timing was measured on a shared host whose load decided the outcome (above); there is still no measurement on a quiet machine or on a phone.
+- `tests/lifecycle-browser.mjs` and `tests/presentation-browser.mjs` use wall-clock limits and fail on an overloaded host; only `tests/browser.mjs` budgets its waits in observed time.
+- The tip line makes the ribbon a little taller while it shows (35 px against 30 px at 320×568, where every tip fits on one line); the rows give up that height. Nothing leaves the screen.
+- The result sheet scrolls inside itself on short screens (at 320×568 the last two statistics rows and the final exchange are below the fold); Rematch, Review ledger, Edit Deck and Home stay pinned at the bottom.
+- Pick-up play needs the wide layout (1100 px and up) and a mouse. A laptop window narrower than that still opens the sheet on click, and has no hover preview because the rail is not shown.
+- The tips do not cover Shell, Surge or Reserve Bell; those are in How to Play and on the cards.
+- Home at 568×320 (not one of the five target sizes) puts Play below the fold; this was already so before this iteration.
+- Carried over: games against the Tide starter are long (median 30 to 35 turns bot against bot); first seat wins 56 to 59% of mirrors; the bot does not play around area spells; Banner Tailor's four-line text sits close to the stat badges on editor tiles; keyboard order in short landscape follows the portrait zone order; unsaved editor changes are lost on reload without a prompt.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/feel-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`.
+- Diagnostics added: `__wh.stats` (the counted statistics), `__wh.tip` (the tip in force), `__wh.sel` (the current selection mode).
+
+### Next concrete task
+
+Review prompt 3 (V0.6, strategic depth and replayability), one part per iteration. Suggested order, most valuable first: (1) Casual, Standard and Expert opponents on the existing search (width, depth, reply pass and a seeded error rate), with a matchup-sheet choice and a simulation showing they differ; (2) six or more tactical puzzles on the standard engine with reset and hint; (3) the card audit with deck guidance in the editor (curve warnings, identity label, sample recipes) and the game-length question for the Tide starter; (4) at most two new mechanics, only if the audit shows a gap; (5) a Classic-mode prototype behind a switch.

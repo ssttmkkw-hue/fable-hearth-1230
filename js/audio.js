@@ -102,6 +102,17 @@ const CUES = {
   oppTurn: () => { bell(440, 0, 0.3, 0.09); bell(330, 0.12, 0.45, 0.09); },
   win: () => { [392, 523, 659, 784, 1047].forEach((f, i) => bell(f, i * 0.13, 1.5 - i * 0.12, 0.13)); },
   lose: () => { tone('sine', 220, { f1: 104, len: 1.3, gain: 0.22, attack: 0.05 }); tone('sine', 262, { f1: 123, at: 0.1, len: 1.2, gain: 0.12, attack: 0.05 }); hiss('lowpass', 900, { f1: 120, len: 1.1, gain: 0.1, attack: 0.1 }); },
+  // a Guard taking the blow: a dull plate, lower and shorter than armor
+  guard: () => { tone('square', 196, { len: 0.06, gain: 0.08 }); tone('triangle', 980, { len: 0.12, gain: 0.08 }); hiss('bandpass', 1500, { q: 3, len: 0.05, gain: 0.12 }); },
+  // Surge: a quick rising whip of air
+  surge: () => { hiss('bandpass', 900, { f1: 5200, q: 2.2, len: 0.16, gain: 0.16, attack: 0.02 }); tone('sine', 440, { f1: 1320, len: 0.13, gain: 0.05 }); },
+  // an Arrival or Last Light taking effect: two small glass notes
+  trigger: () => { tone('sine', 988, { len: 0.12, gain: 0.08 }); tone('sine', 1480, { at: 0.06, len: 0.16, gain: 0.07 }); },
+  // a temporary attack buff: a short stoke of the fire
+  stoke: () => { hiss('bandpass', 700, { f1: 2600, q: 1.4, len: 0.14, gain: 0.12, attack: 0.03 }); tone('triangle', 392, { f1: 587, len: 0.13, gain: 0.09 }); },
+  // an empty deck: a hollow knock
+  fatigue: () => { tone('sine', 130, { f1: 62, len: 0.34, gain: 0.34 }); tone('triangle', 98, { at: 0.05, len: 0.3, gain: 0.1 }); hiss('lowpass', 420, { len: 0.2, gain: 0.12, attack: 0.03 }); },
+  spend: () => { tone('sine', 1320, { f1: 880, len: 0.07, gain: 0.05 }); },
   drawn: () => { bell(440, 0, 0.9, 0.11); bell(466, 0.18, 0.9, 0.09); },
 };
 export const CUE_NAMES = Object.keys(CUES);

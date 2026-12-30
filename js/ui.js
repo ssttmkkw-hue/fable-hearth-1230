@@ -1,6 +1,6 @@
 // Presentation and input. Rules live in engine.js; this file only submits actions
 // and replays the ordered events they produce. Correctness never waits on animation.
-import { CARDS, KEEPERS } from './cards.js';
+import { CARDS, KEEPERS, KEYWORDS } from './cards.js';
 import * as E from './engine.js';
 import { chooseAction, chooseMulligan } from './ai.js';
 import { T, reasonText, describe } from './strings.js';
@@ -67,13 +67,17 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const desktop = matchMedia('(min-width: 1100px) and (min-height: 620px)');
 /** Last input family, so keyboard players get focus moved for them and pointer players do not. */
 let lastInput = 'pointer';
+/** Last pointer family: a mouse on the wide layout picks cards up directly instead of opening a sheet. */
+let lastPointer = 'mouse';
 let drag = null;
 
 const G = {
   ai: {}, state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
   log: [], names: {}, actions: [], seed: 0, resultShown: false, recoveries: 0, away: false,
+  stats: null, startedAt: 0, endedAt: 0, tip: null,
 };
-window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
+const newStats = () => [0, 1].map(() => ({ face: 0, kills: 0, played: 0, mended: 0, best: 0 }));
+window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get stats() { return G.stats; }, get tip() { return G.tip; }, get sel() { return G.sel && { mode: G.sel.mode, kind: G.sel.kind, card: G.sel.card }; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
   // development diagnostics: lose every pending wait, as if their callbacks were never delivered
   dropWaits() { for (const e of pending) clearTimeout(e.t); pending.clear(); },
   // the match record: replaying these actions on a match created from this seed and these lists gives the same result
@@ -150,6 +154,11 @@ function renderHome() {
   $('home-tagline').textContent = T.tagline;
   $('btn-play').textContent = T.play;
   $('btn-decks').textContent = T.decks;
+  $('btn-help').textContent = T.howTo;
+  const rec = LIB.settings.record, played = rec.w + rec.l + rec.d;
+  $('home-record').hidden = !played;
+  $('home-record').textContent = played ? T.record(rec) : '';
+  $('home-record').title = played ? T.recordLong(rec) : '';
   const mine = LIB.playerDeck(), opp = LIB.opponentDeck();
   $('home-duel').innerHTML = duelSide(mine, true) + '<span class="duel-vs" aria-hidden="true">vs</span>' + duelSide(opp, false, LIB.selection.opponent === D.AUTO);
   renderNotice($('home-notice'));
@@ -168,6 +177,7 @@ function goHome() {
 }
 $('btn-play').onclick = () => openMatchup();
 $('btn-decks').onclick = () => openDecks();
+$('btn-help').onclick = () => openHelp();
 $('home-duel').addEventListener('click', (e) => { if (e.target.closest('.duel-side')) openMatchup(); });
 
 // ---------- match lifecycle ----------
@@ -180,7 +190,7 @@ function startMatch() {
   const decks = [LIB.playerDeck(), LIB.opponentDeck()];
   if (!decks.every(D.isValid)) { toast(T.deckInvalid); goHome(); return; }
   G.state = E.createMatch({ seed: G.seed, decks: decks.map((d) => ({ keeper: d.keeper, name: d.name, cards: D.expand(d) })) });
-  Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false });
+  Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false, stats: newStats(), startedAt: performance.now(), endedAt: 0, tip: null });
   clearFx();
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
   cancelDrag();
@@ -247,6 +257,7 @@ function openMulligan() {
       if (id !== G.matchId) return;
     }
     closeSheet();
+    G.startedAt = performance.now();
     await playEvents(events, id);
     if (id !== G.matchId) return;
     settle();
@@ -263,6 +274,7 @@ async function run(action) {
   if (!r.ok) { deny(r.error); return false; }
   G.actions.push(action);
   if (action.type === 'end') SND.cue('tick');
+  learn(action);
   G.sel = null;
   G.busy = true;
   const id = G.matchId;
@@ -272,6 +284,38 @@ async function run(action) {
     settle();
   } catch (err) { if (id === G.matchId) recover('run', err); }
   return true;
+}
+
+// ---------- first-game guidance ----------
+// One short line in the status ribbon, chosen from the position, until the player has done the
+// thing once. Nothing is blocked and nothing waits on it.
+const COACH = ['play', 'attack', 'rest', 'power', 'guard', 'end'];
+function coachTip(v) {
+  const c = LIB.settings.coach;
+  if (c.done || AUTO) return null;
+  const me = G.human, p = v.players[me], o = v.players[1 - me];
+  const ready = p.board.some((m) => E.attackInfo(v, m.iid).ok);
+  const playable = p.hand.some((x) => E.playInfo(v, me, x.iid).ok);
+  const power = E.powerInfo(v, me).ok;
+  if (ready && !c.guard && o.board.some((m) => m.guard)) return 'guard';
+  if (ready && !c.attack) return 'attack';
+  if (playable && !c.play) return 'play';
+  if (!c.rest && !ready && p.board.some((m) => m.sleeping)) return 'rest';
+  if (!c.power && power && !playable) return 'power';
+  if (!c.end && !ready && !playable && !power) return 'end';
+  return null;
+}
+function learn(action) {
+  const c = LIB.settings.coach;
+  if (c.done || AUTO) return;
+  const before = COACH.filter((k) => c[k]).length;
+  if (action.type === 'play') c.play = true;
+  if (action.type === 'power') c.power = true;
+  if (action.type === 'attack') { c.attack = true; if (G.tip === 'guard') c.guard = true; }
+  if (action.type === 'end') { if (G.tip === 'rest') c.rest = true; if (G.tip === 'end') c.end = true; }
+  const now = COACH.filter((k) => c[k]).length;
+  if (now === COACH.length) c.done = true;
+  if (now !== before) LIB.saveSettings();
 }
 
 /**
@@ -388,8 +432,39 @@ function remember(v) {
     for (const m of p.board) G.names[m.iid] = `${pl === G.human ? 'your' : 'enemy'} ${CARDS[m.id].name}`;
   });
 }
+/** Match statistics, counted from the same rule events the ledger is written from. */
+function tally(ev) {
+  const st = G.stats;
+  if (!st) return;
+  switch (ev.t) {
+    case 'play': if (!CARDS[ev.card].generated) st[ev.pl].played++; break;
+    case 'damage':
+      for (const x of ev.hits) {
+        if (!x || x.shell) continue;
+        const c = E.findChar(ev.snap, x.id);
+        if (!c) continue;
+        const by = st[1 - c.pl], n = x.n + (x.armor || 0);
+        if (c.kind === 'hero') by.face += n;
+        by.best = Math.max(by.best, n);
+      }
+      break;
+    case 'deaths': ev.pls.forEach((pl) => { st[1 - pl].kills++; }); break;
+    case 'heal': if (ev.n > 0) st[ev.pl].mended += ev.n; break;
+    case 'armor': st[ev.pl].mended += ev.n; break;
+    case 'over':
+      G.endedAt = performance.now();
+      if (!AUTO) {
+        const r = LIB.settings.record;
+        r[ev.winner === 'draw' ? 'd' : ev.winner === G.human ? 'w' : 'l']++;
+        LIB.saveSettings();
+      }
+      break;
+    default:
+  }
+}
 function logEvent(ev) {
   remember(ev.snap);
+  try { tally(ev); } catch (err) { console.error('tally', err); }
   const text = describe(ev, G.human, nameOf);
   if (!text) return null;
   const entry = { turn: ev.snap.turn, side: ev.snap.phase === 'mulligan' ? null : ev.snap.active, text: cap(text) };
@@ -533,11 +608,11 @@ function popHits(hits) {
   if (hits.some((x) => !x.shell)) SND.cue(big ? 'impact' : 'thud');
 }
 /** Single projectiles: a coal arc for Kiln, a water bead for Tide, from the source to each recipient. */
-async function bolts(src, ids, cls) {
-  const a = posOf(src);
+async function bolts(src, ids, cls) { return boltFrom(posOf(src), ids.filter((id) => id !== src), cls); }
+async function boltFrom(a, ids, cls) {
   if (!a || reduced.matches) return;
   const list = [];
-  for (const b of ids.filter((id) => id !== src).map(posOf)) {
+  for (const b of ids.map(posOf)) {
     if (!b) continue;
     const n = h('div', 'bolt ' + cls);
     $('fx').append(n);
@@ -550,7 +625,7 @@ async function bolts(src, ids, cls) {
     list.push(n);
   }
   // Timers, not animation callbacks, pace the sequence: a throttled or cancelled animation must never strand a turn.
-  if (list.length) { SND.cue(cls === 'coal' ? 'coal' : 'water'); await sleep(280); }
+  if (list.length) { if (cls !== 'ash') SND.cue(cls === 'coal' ? 'coal' : 'water'); await sleep(280); }
   for (const n of list) n.remove();
 }
 /** Area effects sweep each affected row once; the numbers land together when the front has passed. */
@@ -654,6 +729,53 @@ async function burnCard(ev) {
   c.remove();
 }
 
+/** A keyword taking effect is named where it happens, so the rule is read off the board. */
+function kwPop(id, key, at = null, delay = 0) { pop(id, T.kwPop[key], 'kw kw-' + key, delay, at); }
+/** Guards step forward: shown when an attack is refused because of them, and when one takes a blow. */
+function guardWall(ids) {
+  const guards = ids.filter((id) => { const c = E.findChar(G.view, id); return c && c.kind === 'minion' && c.obj.guard; });
+  if (!guards.length) return;
+  const pts = guards.map(posOf);
+  flash(guards, 'ward', 520);
+  guards.forEach((id, i) => kwPop(id, 'guard', pts[i]));
+  SND.cue('guard');
+}
+/** Surge: speed lines across the unit as it lands, so it reads as able to act at once. */
+function surgeLines(pt) {
+  if (!pt || reduced.matches) return;
+  for (let i = 0; i < 4; i++) {
+    const n = fxNode('streak', pt.x, pt.y + (i - 1.5) * 9, dur(300) + 60);
+    n.animate([{ transform: 'translate(-150%,-50%) scaleX(.3)', opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: 'translate(60%,-50%) scaleX(1)', opacity: 0 }],
+      { duration: dur(240), delay: dur(i * 28), easing: 'ease-out', fill: 'both' });
+  }
+}
+/** A brief wash of crew light over the table for the big moments. Opacity only. */
+function flare(crew) {
+  if (reduced.matches) return;
+  const f = $('flare');
+  f.className = '';
+  void f.offsetWidth;
+  f.className = 'on ' + (crew === 'tide' ? 'tide' : crew === 'dark' ? 'dark' : 'kiln');
+  f.style.animationDuration = dur(520) + 'ms';
+}
+/** Crystals that were just spent empty one by one, and the amount is named beside them. */
+function spendMana(before, snap) {
+  const p = snap.players[G.human], spent = before.mana + before.bonus - (p.mana + p.bonus);
+  if (spent <= 0) return;
+  const hit = [...document.querySelectorAll('#mana .gem:not(.bonus)')].slice(p.mana, before.mana);
+  hit.forEach((g, i) => { g.style.animationDelay = dur(i * 35) + 'ms'; g.classList.add('drain'); });
+  after(() => { for (const g of hit) { g.classList.remove('drain'); g.style.animationDelay = ''; } }, dur(420) + spent * 40);
+  const box = $('mana').querySelector('.mana-num');
+  if (box) pop(null, T.manaSpent(spent), 'manaspent', 0, center(box));
+  SND.cue('spend');
+}
+/** The last beat of a duel: the word itself crosses the channel while the beacons change. */
+function endCard(key) {
+  const c = center($('ribbon'));
+  const n = fxNode('endcard ' + key, c.x, c.y, Math.max(dur(1150), 300), `<b>${key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw}</b>`);
+  n.style.animationDuration = Math.max(dur(1150), 200) + 'ms';
+}
+
 async function animate(ev) {
   const me = G.human;
   const entry = logEvent(ev);
@@ -671,14 +793,25 @@ async function animate(ev) {
       if (ev.pl === me) { flyDraw(ev.iid); await sleep(330); } else { flyBack(); await sleep(190); }
       break;
     case 'burn': show(ev.snap); toast(entry.text); await burnCard(ev); break;
-    case 'fatigue': show(ev.snap); popHits(ev.hits); toast(entry.text); await sleep(650); break;
+    case 'fatigue': {
+      // an empty deck answers the draw: a hollow knock from the deck to the keeper, named on the deck
+      const chip = $(ev.pl === me ? 'my-deck' : 'opp-deck'), from = center(chip);
+      pop(null, T.fatiguePop(ev.n), 'fatigue', 0, from);
+      SND.cue('fatigue');
+      await boltFrom(from, ['h' + ev.pl], 'ash');
+      show(ev.snap); popHits(ev.hits); flare('dark'); toast(entry.text);
+      await sleep(650);
+      break;
+    }
     case 'play': {
       const def = CARDS[ev.card], mine = ev.pl === me;
+      const purse = G.purse;
       let node = null;
       if (mine) { const from = handOrigin(ev.iid); if (from && !reduced.matches) node = flyer(def, from); SND.cue('paper'); }
       else node = await reveal(ev);
       G.drop = null;
       show(ev.snap);
+      if (mine && purse) spendMana(purse, ev.snap);
       if (def.type === 'minion') {
         const tok = elFor(ev.iid);
         if (tok && node && !reduced.matches) {
@@ -688,9 +821,15 @@ async function animate(ev) {
           carry(node, tok);
           await sleep(300);
         } else { dismiss(node); await sleep(120); }
-        ring(tok && center(tok), def.crew === 'tide' ? 'water' : 'brass', 420);
+        const at = tok && center(tok);
+        ring(at, def.crew === 'tide' ? 'water' : 'brass', 420);
         SND.cue('land'); SND.cue(def.crew === 'tide' ? 'water' : 'brass');
+        // keywords announce themselves as the unit lands
+        if (def.kw.includes('surge')) { surgeLines(at); kwPop(ev.iid, 'surge', at); SND.cue('surge'); }
+        else if (def.kw.includes('guard')) { flash(ev.iid, 'ward', 520); kwPop(ev.iid, 'guard', at); SND.cue('guard'); }
+        else if (def.kw.includes('shell')) kwPop(ev.iid, 'shell', at);
         await sleep(170);
+        if (def.arrival) { flash(ev.iid, 'calls', 460); kwPop(ev.iid, 'arrival', at); SND.cue('trigger'); await sleep(240); }
       } else if (mine && node) {
         // a spell rises to the channel and dissolves before its effect travels
         const c = center($('ribbon')), r = node.getBoundingClientRect();
@@ -699,10 +838,25 @@ async function animate(ev) {
         after(() => node.remove(), dur(380) + 40);
         await sleep(300);
       } else { dismiss(node); await sleep(120); }
+      if (def.type === 'spell' && def.cost >= 4) flare(def.crew === 'common' ? KEEPERS[ev.snap.players[ev.pl].keeper].crew : def.crew);
       break;
     }
-    case 'power': show(ev.snap); flash('pw' + ev.pl, 'cast', 500); SND.cue('tick'); await sleep(120); break;
-    case 'attack': show(ev.snap); await lunge(ev.src, ev.target); break;
+    case 'power': {
+      const purse = G.purse;
+      show(ev.snap);
+      if (ev.pl === me && purse) spendMana(purse, ev.snap);
+      flash('pw' + ev.pl, 'cast', 500); SND.cue('tick');
+      await sleep(120);
+      break;
+    }
+    case 'attack': {
+      show(ev.snap);
+      await lunge(ev.src, ev.target);
+      // a Guard taking the blow for its side shows its plate at contact
+      const c = E.findChar(ev.snap, ev.target);
+      if (c && c.kind === 'minion' && c.obj.guard) { flash(ev.target, 'ward', 520); SND.cue('guard'); }
+      break;
+    }
     case 'damage': {
       const hits = ev.hits.filter(Boolean);
       // the projectile follows the card's crew; commons and powers follow the keeper who used them
@@ -715,7 +869,7 @@ async function animate(ev) {
       }
       show(ev.snap);
       popHits(hits);
-      if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
+      if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { flare(cls === 'water' ? 'tide' : 'kiln'); const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
       await sleep(ev.combat ? 340 : 400);
       break;
     }
@@ -734,12 +888,13 @@ async function animate(ev) {
       break;
     case 'buff':
       show(ev.snap);
-      ev.ids.map(posOf).forEach((pt, i) => pop(ev.ids[i], `+${ev.atk}${ev.hp ? '/+' + ev.hp : ''}`, 'buff', i * 70, pt));
-      flash(ev.ids, 'mend');
-      SND.cue('buff');
+      // a lasting buff settles in gold; one that ends with the turn flares like a stoked coal and says so
+      ev.ids.map(posOf).forEach((pt, i) => pop(ev.ids[i], ev.temp ? T.tempPop(ev.atk) : `+${ev.atk}${ev.hp ? '/+' + ev.hp : ''}`, ev.temp ? 'buff temp' : 'buff', i * 70, pt));
+      flash(ev.ids, ev.temp ? 'stoke' : 'mend');
+      SND.cue(ev.temp ? 'stoke' : 'buff');
       await sleep(360);
       break;
-    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, 'Shell + Guard', 'buff'); ring(posOf(id), 'water', 420); }); SND.cue('water'); await sleep(360); break;
+    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, 'Shell + Guard', 'buff'); ring(posOf(id), 'water', 420); }); flash(ev.ids, 'ward', 520); SND.cue('water'); await sleep(360); break;
     case 'mana': show(ev.snap); flash('mana-sweep', 'x', 400); SND.cue('mana'); await sleep(240); break;
     case 'deaths': {
       // desaturate and split into paper sparks over 260, then close the gap over 150 (in show)
@@ -766,8 +921,8 @@ async function animate(ev) {
     }
     case 'trigger': {
       const m = marks.get(ev.src);
-      if (m) { m.el.classList.add('fire'); SND.cue('brass'); after(() => { m.el.remove(); }, dur(700)); }
-      await sleep(m ? 260 : 140);
+      if (m) { m.el.classList.add('fire'); kwPop(null, 'lastLight', { x: m.x, y: m.y }); SND.cue('trigger'); after(() => { m.el.remove(); }, dur(700)); }
+      await sleep(m ? 320 : 140);
       break;
     }
     case 'over': {
@@ -777,7 +932,10 @@ async function animate(ev) {
       for (const pl of [0, 1]) { const el = elFor('h' + pl); if (el) el.classList.add(lost.includes(pl) ? 'dark' : 'lit'); }
       SND.cue(ev.winner === 'draw' ? 'drawn' : ev.winner === me ? 'win' : 'lose');
       if (ev.winner !== 'draw') ring(posOf('h' + ev.winner), 'beacon', 650);
-      await sleep(760);
+      for (const pl of lost) burst(posOf('h' + pl), 'paper', 14, 80, 520);
+      endCard(ev.winner === 'draw' ? 'draw' : ev.winner === me ? 'win' : 'lose');
+      flare(ev.winner === me ? KEEPERS[ev.snap.players[me].keeper].crew : 'dark');
+      await sleep(1150);
       break;
     }
     default: show(ev.snap);
@@ -830,12 +988,13 @@ function sync(container, items, key, make, update) {
 
 /** Write markup only when it changed, so idle renders do not rebuild subtrees. */
 function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
-function setStatus(kind, text) {
+function setStatus(kind, text, tip = '') {
   const s = $('status');
-  if (s.dataset.kind === kind && s.dataset.text === text) return;
-  s.dataset.kind = kind; s.dataset.text = text;
+  if (s.dataset.kind === kind && s.dataset.text === text + tip) return;
+  s.dataset.kind = kind; s.dataset.text = text + tip;
   const ico = { your: '◆', think: '…', resolve: '⟳', target: '◎', intent: '⚔', over: '■' }[kind] || '';
-  s.innerHTML = `<i aria-hidden="true">${ico}</i> ${text}`;
+  s.classList.toggle('has-tip', !!tip);
+  s.innerHTML = `<i aria-hidden="true">${ico}</i> ${text}${tip ? `<span class="coach"><b>${T.tip}</b> ${tip}</span>` : ''}`;
   const rp = $('rail-phase');
   rp.dataset.kind = kind;
   rp.innerHTML = `<i aria-hidden="true">${ico}</i><b>${T.phase[kind] || ''}</b><span>${text}</span>`;
@@ -852,6 +1011,7 @@ function render() {
   const battle = $('battle');
   battle.classList.toggle('targeting', !!targets);
   battle.classList.toggle('placing', !!sel && sel.mode === 'place');
+  battle.classList.toggle('casting', !!sel && sel.mode === 'cast');
   battle.classList.toggle('my-turn', myTurn);
   battle.classList.toggle('dragging', !!drag);
   battle.classList.toggle('drop-ok', !!drag && drag.mode !== 'aim' && !!drag.over);
@@ -904,14 +1064,14 @@ function render() {
       a.className = 't-atk' + (atk > def.atk ? ' up' : '');
       hp.className = 't-hp' + (m.hp < m.maxHp ? ' hurt' : m.maxHp > def.hp ? ' up' : '');
       const c = el.classList;
-      c.toggle('guard', m.guard); c.toggle('shell', m.shell);
+      c.toggle('guard', m.guard); c.toggle('shell', m.shell); c.toggle('stoked', m.temp > 0);
       c.toggle('ready', ready);
       c.toggle('sleep', mine && myTurn && !ready && (m.sleeping || m.attacked));
       c.toggle('legal', !!targets && targets.includes(m.iid));
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
-      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
+      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
 
@@ -945,7 +1105,8 @@ function render() {
   setHtml($('rail-counts'), `<div><dt>${T.opp}</dt><dd>${T.deck} <b>${fat(o)}</b></dd><dd>${T.hand} <b>${o.hand.length}</b></dd></div>`
     + `<div><dt>${T.you}</dt><dd>${T.deck} <b>${fat(p)}</b></dd><dd>${T.hand} <b>${p.hand.length}</b></dd></div>`);
 
-  // mana
+  // mana (the amount last shown is kept so spending can be animated from it)
+  G.purse = { mana: p.mana, bonus: p.bonus, maxMana: p.maxMana };
   let html = '';
   for (let i = 0; i < p.maxMana; i++) html += `<i class="gem ${i < p.mana ? 'full' : ''}"></i>`;
   for (let i = 0; i < p.bonus; i++) html += '<i class="gem bonus full"></i>';
@@ -955,7 +1116,11 @@ function render() {
   // controls and status
   const end = $('btn-end');
   end.disabled = !canAct;
+  const endText = v.phase === 'main' && !myTurn ? T.enemyTurn : T.endTurn;
+  if (end.textContent !== endText) end.textContent = endText;
   end.classList.toggle('nudge', canAct && E.legalActions(v).length <= 1);
+  // the tip in force is kept while a card or attacker is selected, so acting on it can retire it
+  if (!canAct) G.tip = null; else if (!sel && !drag) G.tip = coachTip(v);
   $('btn-cancel').hidden = !sel;
   if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
   else if (v.phase === 'mulligan') setStatus('resolve', T.mulliganTitle);
@@ -963,7 +1128,7 @@ function render() {
   else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : sel.hint || T.chooseTarget);
   else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', T.thinking); }
   else if (G.busy) setStatus('resolve', T.resolving);
-  else setStatus('your', `${T.yourTurn} · ${T.turnN(v.turn)}`);
+  else setStatus('your', `${T.yourTurn} · ${T.turnN(v.turn)}`, G.tip ? T.tips[G.tip] : '');
   renderGaps();
   if (!sel || sel.mode !== 'target') aim.focusEl = null;
   updateTether();
@@ -1051,6 +1216,22 @@ function beginPlay(iid) {
   }
   afterSlot(iid, def.type === 'minion' ? 0 : undefined);
 }
+/**
+ * Wide layout with a mouse: the rail already shows the full card on hover, so a click picks the
+ * card up instead of opening a sheet. The next click on the board, a gap or a target plays it;
+ * a click anywhere else, Cancel or Escape puts it back.
+ */
+function pickUp(iid) {
+  if (G.busy) { deny('notYourTurn'); return; }
+  const s = G.state, info = E.playInfo(s, G.human, iid);
+  if (!info.ok) { deny(info.reason); return; }
+  const def = info.def, minion = def.type === 'minion';
+  if (minion && s.players[G.human].board.length > 0) { beginPlay(iid); return; }
+  if (info.needsTarget) { SND.cue('lift'); afterSlot(iid, minion ? 0 : undefined); return; }
+  SND.cue('lift');
+  G.sel = { mode: 'cast', card: iid, hint: (minion ? T.deployHint : T.castHint)(def.name) };
+  render();
+}
 function afterSlot(iid, slot) {
   const info = E.playInfo(G.state, G.human, iid);
   if (!info.ok) { clearSel(); return; }
@@ -1071,6 +1252,7 @@ function chooseTarget(id) {
     if (sel.kind === 'attack') {
       const info = E.attackInfo(G.state, sel.source);
       deny(info.guarded ? 'guard' : info.surgeOnly ? 'surgeHero' : 'badTarget');
+      if (info.guarded) guardWall(info.targets);
     } else deny('badTarget');
     return;
   }
@@ -1248,6 +1430,7 @@ function cancelDrag() {
 }
 battleEl.addEventListener('pointerdown', (e) => {
   lastInput = 'pointer';
+  lastPointer = e.pointerType || 'mouse';
   cancelAfter(pressTimer);
   longFired = false;
   if (!e.isPrimary || e.button > 0 || drag) return;
@@ -1295,6 +1478,15 @@ battleEl.addEventListener('click', (e) => {
   const sel = G.sel;
   const gap = e.target.closest('.gap');
   if (gap && sel && sel.mode === 'place') { afterSlot(sel.card, +gap.dataset.gap); return; }
+  if (sel && sel.mode === 'cast' && !e.target.closest('.card.in-hand')) {
+    if (e.target.closest('.row, .ribbon, .hero-zone') && !e.target.closest('#btn-cancel')) {
+      const a = { type: 'play', card: sel.card };
+      const c = G.state.players[G.human].hand.find((x) => x.iid === sel.card);
+      if (c && CARDS[c.id].type === 'minion') a.slot = 0;
+      run(a);
+    } else if (!e.target.closest('#btn-cancel')) clearSel();
+    return;
+  }
   if (sel && sel.mode === 'place') {
     if (e.target.closest('#row-0') && sel.xs) {
       let best = 0;
@@ -1309,7 +1501,10 @@ battleEl.addEventListener('click', (e) => {
   if (ch && (ch.classList.contains('token') || ch.classList.contains('hero'))) { tapChar(ch.dataset.id); return; }
   const card = e.target.closest('.card.in-hand');
   if (card) {
+    const again = sel && sel.card === card.dataset.iid;
     if (sel) G.sel = null;
+    // wide layout with a mouse: pick the card up; a second click on it puts it back
+    if (desktop.matches && lastPointer === 'mouse' && e.detail > 0) { if (again) render(); else pickUp(card.dataset.iid); return; }
     // keyboard and mouse users can reach every card directly; touch on a crowded fan gets the picker
     if (G.crowded && e.detail > 0) openPicker(card.dataset.iid); else inspectCard(card.dataset.iid);
     return;
@@ -1332,6 +1527,7 @@ $('sl-close').onclick = toggleSide;
 function zones() {
   const q = (s) => [...battleEl.querySelectorAll(s)].filter((el) => !el.disabled && el.getClientRects().length);
   if (G.sel && G.sel.mode === 'place') return [q('.gap'), q('#btn-cancel')].filter((z) => z.length);
+  if (G.sel && G.sel.mode === 'cast') return [q('#btn-cancel')];
   return [q('#btn-menu, #btn-ledger'), q('#zone-1 .hero, #zone-1 .power'), q('#row-1 .token'), q('#row-0 .token:not(.ghost)'),
     q('#zone-0 .hero, #zone-0 .power, #btn-end'), q('#hand .card')].filter((z) => z.length);
 }
@@ -1397,7 +1593,7 @@ const tagsHtml = (tags) => (tags.length ? `<p class="tags">${tags.map((t) => `<s
 function railIdle() {
   const box = $('rail-inspect');
   box.dataset.key = '';
-  box.innerHTML = `<p class="rail-hint">${T.railHint}</p><p class="rail-hint">${T.keysHint}</p>`;
+  box.innerHTML = `<p class="rail-hint">${T.railHintDirect}</p><p class="rail-hint">${T.keysHint}</p>`;
 }
 let railEl = null;
 function railShow(el) {
@@ -1516,6 +1712,7 @@ function openMenu() {
     <button class="btn" data-a="ledger">${T.ledger}</button>
     <button class="btn sound-row" type="button" data-sound="text"></button>
     <button class="btn" type="button" data-speed></button>
+    <button class="btn" data-a="help">${T.howTo}</button>
     <button class="btn danger" data-a="concede">${T.concede}</button>
     <button class="btn" data-a="leave">${T.leave}</button>
     <button class="btn primary" data-a="close" data-focus>${T.close}</button>`);
@@ -1524,6 +1721,7 @@ function openMenu() {
     if (!a) return;
     closeSheet();
     if (a === 'ledger') openLedger();
+    if (a === 'help') openHelp();
     if (a === 'concede') {
       if (!G.state || G.state.phase === 'over') return;
       confirmSheet(T.concedeAsk, T.concede, concede);
@@ -1563,18 +1761,31 @@ function openLedger(back) {
   openSheet(n, { cls: 'tall', label: T.ledger, dismiss: !back });
   ol.scrollTop = ol.scrollHeight;
 }
+const clock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 function showResult() {
   const s = G.state, me = G.human;
+  const first = !G.resultShown;
   G.resultShown = true;
   const key = s.winner === 'draw' ? 'draw' : s.winner === me ? 'win' : 'lose';
   const a = KEEPERS[s.players[me].keeper], b = KEEPERS[s.players[1 - me].keeper];
-  const n = h('div', 'result ' + key, `
+  const st = G.stats || newStats(), mine = st[me], theirs = st[1 - me];
+  // each row: your number, what it counts, their number; the larger side is marked with more than colour
+  const rows = ['face', 'kills', 'played', 'mended', 'best'].map((k) => {
+    const x = mine[k], y = theirs[k];
+    return `<tr><td class="${x > y ? 'lead' : ''}">${x}</td><th scope="row">${T.stat[k]}</th><td class="${y > x ? 'lead' : ''}">${y}</td></tr>`;
+  }).join('');
+  const rec = LIB.settings.record;
+  const n = h('div', 'result ' + key + (first ? ' fresh' : ''), `
     <div class="r-vs"><span class="k-big crew-${a.crew} ${key === 'lose' || key === 'draw' ? 'out' : ''}">${keeperArt(a.id)}</span><span class="r-x">vs</span><span class="k-big crew-${b.crew} ${key === 'win' || key === 'draw' ? 'out' : ''}">${keeperArt(b.id)}</span></div>
     <h2>${key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw}</h2>
     <p class="r-why">${T.resultReason[s.reason][key]}</p>
-    <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${s.turn} turns · health ${Math.max(s.players[me].hero.hp, 0)} to ${Math.max(s.players[1 - me].hero.hp, 0)}</p>
-    <div class="r-last"><h3>${T.finalExchange}</h3><ol></ol></div>
-    <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="edit">${T.editDeck}</button><button class="btn" data-a="home">${T.home}</button></div>`);
+    <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${T.duration(s.turn, clock((G.endedAt || performance.now()) - G.startedAt))} · ${T.finalHealth(Math.max(s.players[me].hero.hp, 0), Math.max(s.players[1 - me].hero.hp, 0))}</p>
+    <table class="r-stats"><caption>${T.statsTitle}</caption>
+      <thead><tr><th scope="col">${T.you}</th><td></td><th scope="col">${T.opp}</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    ${AUTO ? '' : `<p class="r-record" title="${T.recordLong(rec)}">${T.record(rec)}</p>`}
+    <details class="r-last" ${innerHeight >= 720 ? 'open' : ''}><summary>${T.finalExchange}</summary><ol></ol></details>
+    <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><div class="btn-row3"><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="edit">${T.editDeck}</button><button class="btn" data-a="home">${T.home}</button></div></div>`);
   const last = n.querySelector('.r-last ol');
   for (const e of G.log.slice(-5)) { const li = h('li', ledgerCls(e)); li.textContent = e.text; last.append(li); }
   n.onclick = (e) => {
@@ -1584,7 +1795,20 @@ function showResult() {
     if (act === 'edit') { goHome(); editSelected(); }
     if (act === 'review') openLedger(() => showResult());
   };
-  openSheet(n, { dismiss: false, cls: 'narrow', label: T.victory });
+  openSheet(n, { dismiss: false, cls: 'narrow', label: key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw });
+}
+
+// ---------- how to play ----------
+function openHelp() {
+  const kw = Object.values(KEYWORDS).map((k) => `<li><b>${k.name}</b> ${k.text}</li>`).join('');
+  const n = h('div', 'help', `<h2>${T.howTo}</h2>
+    <ol class="help-steps">${T.howToSections.map(([t, d], i) => `<li><span class="help-n" aria-hidden="true">${i + 1}</span><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol>
+    <h3 class="help-h">${T.howToKeywords}</h3><ul class="gloss">${kw}<li><b>Wickling</b> A 1/1 minion with no abilities.</li><li><b>Reserve Bell</b> Given to whoever goes second: a free spell worth 1 extra mana for one turn.</li></ul>
+    <h3 class="help-h">${T.howToControls}</h3><dl class="help-keys">${T.controls.map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl>
+    <div class="btn-row"><button class="btn" data-tips type="button">${T.tipsAgain}</button><button class="btn primary" data-close data-focus>${T.gotIt}</button></div>`);
+  n.querySelector('[data-close]').onclick = closeSheet;
+  n.querySelector('[data-tips]').onclick = () => { LIB.settings.coach = {}; LIB.saveSettings(); toast(T.tipsReset); if (G.state) render(); };
+  openSheet(n, { label: T.howTo });
 }
 
 railIdle();

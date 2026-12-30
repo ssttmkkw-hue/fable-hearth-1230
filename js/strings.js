@@ -80,6 +80,54 @@ export const T = {
   newCard: 'New',
   attackHint: { guard: 'Attack: a Guard must be hit first', surge: 'Surge: attack a minion', any: 'Attack: choose a target' },
 
+  enemyTurn: 'Enemy turn',
+  castHint: (name) => `${name}: click the board to play it`,
+  deployHint: (name) => `${name}: click the board to deploy`,
+  railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
+  manaSpent: (n) => `−${n} mana`,
+  fatiguePop: (n) => `Fatigue ${n}`,
+  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell' },
+  tempPop: (n) => `+${n} this turn`,
+  guardBlocks: 'Guard',
+
+  // ---- first-game guidance ----
+  tip: 'Tip',
+  tips: {
+    play: 'Glowing cards are affordable. Tap one to play it.',
+    attack: 'Tap a glowing minion, then an enemy, to attack.',
+    rest: 'New minions rest a turn before they can attack.',
+    power: 'Your power costs 2 mana. Tap it, then a target.',
+    guard: 'Guards (shield) must be attacked first.',
+    end: 'Nothing left to do. End Turn passes play.',
+  },
+  howTo: 'How to play',
+  howToShort: 'New here? How to play',
+  howToSections: [
+    ['Win the duel', 'Each keeper starts with 30 health. Bring the enemy keeper to zero and their beacon goes dark.'],
+    ['Mana and cards', 'You gain one more mana crystal each turn, up to 10, and they refill every turn. Cards cost mana: the number in the top corner. Cards you can afford glow.'],
+    ['Minions fight', 'Minions stay on the board. A new minion rests on the turn it arrives. From then on it may attack once per turn: an enemy minion (both deal their attack as damage) or the enemy keeper.'],
+    ['Spells and your power', 'Spells happen once and are gone. Your keeper power costs 2 mana and can be used once on each of your turns.'],
+    ['Running out', 'Your hand holds 10 cards. When your deck is empty, every draw hurts your keeper a little more than the last.'],
+  ],
+  howToKeywords: 'Keywords',
+  howToControls: 'Controls',
+  controls: [
+    ['Touch', 'Tap a card to read it and play it, or drag it onto the board. Tap or drag a minion onto an enemy to attack. Hold a finger on any minion to inspect it.'],
+    ['Mouse', 'On a wide screen, hover to read and click a glowing card to pick it up, then click the board or a target. Dragging works everywhere.'],
+    ['Keys', 'Arrows move, Enter selects, Esc cancels, E ends the turn, I inspects, L opens the ledger, M mutes.'],
+  ],
+  tipsAgain: 'Show the tips again',
+  tipsReset: 'Tips will show in your next duel.',
+  gotIt: 'Got it',
+
+  // ---- result ----
+  record: (r) => `Record ${r.w}–${r.l}${r.d ? `–${r.d}` : ''}`,
+  recordLong: (r) => `${r.w} won, ${r.l} lost${r.d ? `, ${r.d} drawn` : ''}`,
+  statsTitle: 'The duel in numbers',
+  stat: { face: 'Damage to keeper', kills: 'Minions destroyed', played: 'Cards played', mended: 'Health and armor gained', best: 'Biggest hit' },
+  duration: (turns, time) => `${turns} turns · ${time}`,
+  finalHealth: (a, b) => `Health ${a} to ${b}`,
+
   // ---- home, matchup, decks ----
   decks: 'Decks',
   yourDeck: 'Your deck',

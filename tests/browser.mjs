@@ -94,7 +94,7 @@ const inView = async (sel, where) => check(await page.evaluate((s) => {
 
 async function playMatch(label, { concedeAt = 0 } = {}) {
   await idle();
-  let guard = 0, covered = 0, maxBoard = 0, maxHand = 0, pickers = 0;
+  let guard = 0, covered = 0, maxBoard = 0, maxHand = 0, pickers = 0, direct = 0;
   for (;;) {
     if (++guard > 600) { problems.push('stall in ' + label); break; }
     const st = await page.evaluate(async () => {
@@ -119,14 +119,17 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
     else if (a.type === 'power') { await tap('[data-power="0"]'); await tap(`#battle [data-id="${a.target}"]`); }
     else {
       if (await tap(`.card.in-hand[data-iid="${a.card}"]`) === 'covered') covered++;
-      await present('[data-play]').catch(async (e) => {
+      // wide layout with a mouse: the click picks the card up and the board is the next click
+      const picked = await page.evaluate(() => (window.__wh.sel ? window.__wh.sel.mode : null));
+      if (picked) { direct++; if (picked === 'cast') await tap('#ribbon'); }
+      else await present('[data-play]').catch(async (e) => {
         const d = await page.evaluate((iid) => ({ seed: window.__wh.seed, turn: window.__wh.state.turn, busy: window.__wh.busy, active: window.__wh.state.active, iid, card: !!document.querySelector(`.card.in-hand[data-iid="${iid}"]`), overlay: document.getElementById('overlay').hidden ? null : document.getElementById('overlay').innerHTML.slice(0, 300), focus: document.activeElement && document.activeElement.outerHTML.slice(0, 160), status: document.getElementById('status').textContent, rec: window.__wh.recoveries, dbg: window.__wh.dbg }), a.card);
         console.log('NO PLAY CONTROL', JSON.stringify(d), JSON.stringify(await trace()));
         if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-noplay.png` });
         throw e;
       });
       // a crowded fan opens the hand picker first; play the same card from there
-      if (await page.$('.picker')) { pickers++; await tap(`.pk-item[data-iid="${a.card}"] [data-play]`); } else await tap('[data-play]');
+      if (picked) { /* already in hand */ } else if (await page.$('.picker')) { pickers++; await tap(`.pk-item[data-iid="${a.card}"] [data-play]`); } else await tap('[data-play]');
       if (await page.$('.gap')) await tap(`.gap[data-gap="${a.slot}"]`);
       if (a.target) await tap(`#battle [data-id="${a.target}"]`);
     }
@@ -135,7 +138,10 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
   }
   await present('.result', 15000);
   const r = await page.evaluate(() => ({ winner: window.__wh.state.winner, turns: window.__wh.state.turn, reason: window.__wh.state.reason, seed: window.__wh.seed, title: document.querySelector('.result h2').textContent, log: window.__wh.log.length }));
-  notes.push({ label, ...r, coveredHandTaps: covered, pickerPlays: pickers, maxBoard, maxHand });
+  notes.push({ label, ...r, coveredHandTaps: covered, pickerPlays: pickers, directPlays: direct, maxBoard, maxHand });
+  // the result sheet carries the duel in numbers, and it fits the screen or scrolls inside the sheet
+  const rs = await page.evaluate(() => ({ rows: document.querySelectorAll('.r-stats tbody tr').length, played: window.__wh.stats[0].played, cell: +document.querySelector('.r-stats tbody tr:nth-child(3) td').textContent, rematch: document.querySelector('[data-a="rematch"]').getBoundingClientRect().height, record: (document.querySelector('.r-record') || {}).textContent || '' }));
+  check(rs.rows === 5 && rs.cell === rs.played && rs.rematch >= 44 && /Record \d+–\d+/.test(rs.record), 'result statistics: ' + JSON.stringify(rs));
   await shot(label + '-result');
   return r;
 }
@@ -143,6 +149,8 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
 for (const keeper of ['iva', 'oru']) {
   await page.goto(`${base}?speed=8&seed=${keeper === 'iva' ? 21 : 34}`, { waitUntil: 'load' });
   await page.evaluate(() => { try { localStorage.clear(); } catch {} });
+  // the page loaded before storage was cleared, so the session may already carry the first keeper's duels
+  const duelsBefore = await page.evaluate(() => { const r = window.__wh.lib.settings.record; return r.w + r.l + r.d; });
   await noScroll('home');
   // two taps from home with the default deck: Play, Start. Here we also switch starter through Change Deck.
   await page.click('#btn-play');
@@ -189,6 +197,8 @@ for (const keeper of ['iva', 'oru']) {
   check(await page.$eval('#battle', (b) => b.hidden), 'home navigation');
   check(await page.evaluate(() => window.__wh.lib.selection.deck) === 'preset-' + keeper, 'deck remembered');
   check((await page.$eval('.duel-side.mine', (b) => b.textContent)).includes(keeper === 'iva' ? 'Festival Rush' : 'Long Watch'), 'home shows the selected deck');
+  const rec = await page.evaluate(() => ({ r: window.__wh.lib.settings.record, text: document.getElementById('home-record').textContent, hidden: document.getElementById('home-record').hidden }));
+  check(rec.r.w + rec.r.l + rec.r.d === duelsBefore + 2 && rec.r.l >= 1 && !rec.hidden && rec.text.startsWith('Record'), 'this keeper\'s two finished duels are on the home record: ' + JSON.stringify([duelsBefore, rec]));
   await shot(keeper + '-home');
 }
 

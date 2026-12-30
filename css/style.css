@@ -722,3 +722,105 @@ body:not([data-screen="battle"]) #toast { bottom: auto; top: calc(var(--sat) + 6
 [data-sound] svg { width: 22px; height: 22px; flex: none; }
 [data-sound][aria-pressed="false"] { color: #aeb4e6; }
 .sound-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* ---------- iteration 6: keyword cues, first-game tips, statistics, pick-up play ---------- */
+/* light wash over the table for big moments: one element, opacity only */
+#flare { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 4; border-radius: 0 0 16px 16px; }
+#flare.on { animation: flare 520ms ease-out both; }
+#flare.kiln { background: radial-gradient(90% 55% at 50% 50%, #ffb04a55, #ff6a2e22 55%, transparent 80%); }
+#flare.tide { background: radial-gradient(90% 55% at 50% 50%, #7ff3ff4d, #36e0d022 55%, transparent 80%); }
+#flare.dark { background: radial-gradient(110% 70% at 50% 50%, transparent 30%, #05061acc 100%); }
+@keyframes flare { 0% { opacity: 0; } 22% { opacity: 1; } 100% { opacity: 0; } }
+
+/* keyword names appear where the keyword acts */
+.pop.kw { font: 800 clamp(.72rem, 3.4vw, .95rem) var(--sans); letter-spacing: .1em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; color: #10142f; background: linear-gradient(#fff6d8, #ffd98a); border: 1.5px solid #fff; text-shadow: none; box-shadow: 0 2px 8px #000a; animation-name: popTag; }
+.pop.kw-guard { background: linear-gradient(#f2f5ff, #b9c1de); }
+.pop.kw-shell { background: linear-gradient(#f2feff, #9fefff); }
+.pop.kw-surge { background: linear-gradient(#fff3cf, #ffb347); }
+.pop.kw-lastLight { background: linear-gradient(#f1e9ff, #c3b0ff); }
+@keyframes popTag { 0% { opacity: 0; transform: translate(-50%, -80%) scale(.6); } 16% { opacity: 1; transform: translate(-50%, -150%) scale(1.12); } 28% { transform: translate(-50%, -150%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+.pop.buff.temp { color: #ffb347; }
+.pop.fatigue { color: #d8c8ff; font-size: clamp(.9rem, 4.2vw, 1.2rem); }
+.pop.manaspent { color: #9df5ea; font-size: clamp(.8rem, 3.6vw, 1rem); font-weight: 800; }
+.bolt.ash { background: radial-gradient(#e9deff 15%, #6a5aa8 45%, #1a123800 75%); box-shadow: 0 0 14px 4px #3a2a6e; }
+.streak { position: fixed; width: calc(var(--tw) * 1.1); height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #ffe9b0 40%, #fff); transform-origin: right center; }
+/* Guard plate: the shield swells and the frame takes a steel flash */
+.token.ward .t-guard { animation: ward 520ms var(--ease); }
+.token.ward .t-frame::after { background: radial-gradient(circle, #ffffff 0 18%, #c9d0e6 80%); animation: flashOut 460ms ease-out; }
+@keyframes ward { 0% { transform: translateX(-50%) scale(1); } 30% { transform: translateX(-50%) translateY(14%) scale(1.9); } 100% { transform: translateX(-50%) scale(1); } }
+.token.calls .t-frame::after { background: radial-gradient(circle, #ffffff 0 16%, #ffe27a 78%); animation: flashOut 460ms ease-out; }
+.token.stoke .t-frame::after { background: radial-gradient(circle at 50% 80%, #ffffff 0 14%, #ff9d4a 72%); animation: flashOut 420ms ease-out; }
+/* attack raised until the end of the turn: a coal burning under the badge, with a mark that is not colour alone */
+.token.stoked .t-atk { background: linear-gradient(#fff1b8, #ff7a2e); }
+.token.stoked .t-atk::after { content: "▲"; position: absolute; top: -34%; left: 50%; transform: translateX(-50%); font-size: .42em; color: #ffb347; text-shadow: 0 1px 2px #000, 0 0 3px #000; animation: stoked 1.2s ease-in-out infinite; }
+@keyframes stoked { 50% { opacity: .45; transform: translateX(-50%) translateY(-2px); } }
+/* spent crystals empty one after another */
+.gem.drain { animation: drain 380ms ease-out both; }
+@keyframes drain { 0% { transform: rotate(45deg) scale(1.5); opacity: 1; box-shadow: 0 0 10px #b8fff4; background: #e9fffb; } 100% { transform: rotate(45deg) scale(1); } }
+
+/* the last beat of a duel */
+.endcard { position: fixed; transform: translate(-50%, -50%); display: grid; place-items: center; width: 100vw; padding: 14px 0; pointer-events: none; animation: endcard 1150ms var(--ease) both; }
+.endcard b { font: 700 clamp(2.2rem, 12vw, 4.4rem) var(--display); letter-spacing: .1em; text-transform: uppercase; text-shadow: 0 3px 0 #000, 0 0 24px #000; }
+.endcard.win { background: linear-gradient(90deg, transparent, #c98f2ecc 25%, #ffd98ae6 50%, #c98f2ecc 75%, transparent); } .endcard.win b { color: #fff8e2; }
+.endcard.lose { background: linear-gradient(90deg, transparent, #151836e6 25%, #1e2148f2 50%, #151836e6 75%, transparent); } .endcard.lose b { color: #c9c2e8; }
+.endcard.draw { background: linear-gradient(90deg, transparent, #164a52e6 25%, #1c6670f2 50%, #164a52e6 75%, transparent); } .endcard.draw b { color: #d9fff9; }
+@keyframes endcard { 0% { opacity: 0; transform: translate(-50%, -50%) scaleY(.2); } 16% { opacity: 1; transform: translate(-50%, -50%) scaleY(1.08); } 26% { transform: translate(-50%, -50%); } 84% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%); } }
+
+/* first-game tip: a second line in the status ribbon */
+.status .coach { display: block; font-weight: 600; font-size: .74rem; letter-spacing: 0; line-height: 1.15; color: #fff3cf; }
+.status .coach b { display: inline-block; font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; padding: 1px 6px; margin-right: 3px; border-radius: 99px; color: #2a1a05; background: var(--brass-hi); vertical-align: 1px; text-shadow: none; }
+.status.has-tip { line-height: 1.15; padding: 3px 0; }
+@media (max-height: 600px) { .status.has-tip { font-size: .74rem; } .status .coach { font-size: .68rem; } }
+
+/* End Turn says whose turn it is, and brightens when nothing else is left to do */
+.btn.end:disabled { background: linear-gradient(#4a4f7c, #2c3058); border-color: #6a70a8; color: #c9cdf2; filter: none; opacity: .85; }
+.btn.end.nudge { background: linear-gradient(#fff3cf, #ffc04a); }
+.btn.end.nudge::before { content: "✓ "; }
+
+/* pick-up play on the wide layout: the board is the drop area */
+#battle.casting .row::before { background: #36e0d01c; border: 2px dashed var(--channel); box-shadow: 0 0 22px #36e0d044; }
+#battle.casting .row, #battle.casting .ribbon { cursor: pointer; }
+
+/* home: record and help */
+.record { margin: 6px 0 0; font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #cfd3ff; }
+.btn.link { flex: 1 1 100%; min-height: 44px; background: none; border-color: transparent; box-shadow: none; color: #dfe4ff; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; text-shadow: 0 1px 3px #000; }
+.home-foot .btn.link { margin-top: -6px; }
+
+/* how to play */
+.help h2 { margin-top: 0; }
+.help-steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.help-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.help-n { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; font-weight: 800; color: #2a1a05; background: linear-gradient(#ffd98a, #d99a36); border: 1.5px solid var(--brass-hi); }
+.help-steps h3 { margin: 2px 0 2px; font: 700 1rem var(--display); color: #fff; }
+.help-steps p { margin: 0; font-size: .88rem; line-height: 1.4; color: #dfe2ff; }
+.help-h { margin: 0 0 4px; font: 700 .7rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--channel); }
+.help-keys { margin: 0 0 14px; display: grid; gap: 6px; font-size: .86rem; line-height: 1.35; }
+.help-keys div { display: grid; grid-template-columns: 4.2em 1fr; gap: 8px; padding-top: 6px; border-top: 1px solid #ffffff1c; }
+.help-keys dt { font-weight: 700; color: var(--brass-hi); } .help-keys dd { margin: 0; color: #dfe2ff; }
+.help .btn-row { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: linear-gradient(#14184000, #141840 30%); }
+
+/* result: the duel in numbers */
+.r-stats { width: 100%; margin: 4px 0 10px; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.r-stats caption { caption-side: top; text-align: left; padding: 0 0 4px; font: 700 .66rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--channel); }
+.r-stats thead th { font: 700 .66rem var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #aeb4e6; padding: 2px 6px; }
+.r-stats tbody th { font-weight: 600; color: #dfe2ff; text-align: center; padding: 5px 4px; }
+.r-stats td { width: 22%; text-align: center; font-weight: 800; font-size: 1.05rem; color: #c9cdf2; padding: 5px 4px; }
+.r-stats tbody tr { border-top: 1px solid #ffffff1c; }
+.r-stats td.lead { color: #fff; } .r-stats td.lead::after { content: " ◆"; font-size: .55em; color: var(--brass-hi); vertical-align: middle; }
+.result.fresh .r-stats tbody tr { animation: statIn 380ms var(--ease) both; }
+.result.fresh .r-stats tbody tr:nth-child(2) { animation-delay: 70ms; } .result.fresh .r-stats tbody tr:nth-child(3) { animation-delay: 140ms; } .result.fresh .r-stats tbody tr:nth-child(4) { animation-delay: 210ms; } .result.fresh .r-stats tbody tr:nth-child(5) { animation-delay: 280ms; }
+@keyframes statIn { from { opacity: 0; transform: translateY(6px); } }
+.result.fresh h2 { animation: resultIn 520ms var(--ease) both; }
+@keyframes resultIn { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } }
+.r-record { margin: 0 0 10px; font-size: .74rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #cfd3ff; }
+details.r-last summary { cursor: pointer; font: 700 .66rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--channel); min-height: 28px; display: flex; align-items: center; gap: 6px; }
+details.r-last summary::before { content: "▸"; } details.r-last[open] summary::before { content: "▾"; }
+details.r-last summary::-webkit-details-marker { display: none; }
+.btn-row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.btn-row3 .btn { padding: 0 6px; font-size: .86rem; }
+.result .r-vs .k-big { width: min(22vw, 84px); }
+.result h2 { margin: 0 0 2px; } .result .r-why { margin: 0 0 4px; } .result .r-meta { margin: 0 0 8px; }
+@media (max-height: 640px) { .result .r-vs .k-big { width: 56px; } .result h2 { font-size: 1.9rem; } .r-stats td, .r-stats tbody th { padding: 3px 4px; } }
+@media (max-height: 540px) { .home-foot { flex-wrap: nowrap; } .home-foot .btn.link { flex: 0 0 auto; margin-top: 0; padding: 0 10px; } }
+/* the result's actions stay in reach while the numbers scroll behind them on short screens */
+.result .btn-col { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: linear-gradient(#14184000, #141840 26%); }

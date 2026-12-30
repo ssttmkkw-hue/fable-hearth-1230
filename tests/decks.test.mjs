@@ -227,10 +227,28 @@ test('settings: mute is stored separately, survives reload, and round-one keeper
   let lib = D.createLibrary(m);
   eq(lib.selection.deck, 'preset-oru'); eq(lib.settings.muted, false);
   lib.settings.muted = true; lib.settings.quick = true; lib.saveSettings();
-  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true, quick: true });
+  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true, quick: true, coach: {}, record: { w: 0, l: 0, d: 0 } });
   lib = D.createLibrary(m);
   eq(lib.settings.muted, true); eq(lib.settings.quick, true); eq(lib.selection.deck, 'preset-oru');
   eq(D.parseSettings('{"quick":1}').quick, false);
   eq(D.createLibrary(memory({ [D.SETTINGS_KEY]: '{{{' })).settings.muted, false);
   eq(D.parseSettings('{"muted":"yes"}').muted, false);
+});
+
+test('settings: first-game tips and the duel record are validated, stored and restored', () => {
+  const m = memory({});
+  let lib = D.createLibrary(m);
+  assert.deepEqual(lib.settings.coach, {}); assert.deepEqual(lib.settings.record, { w: 0, l: 0, d: 0 });
+  lib.settings.coach.play = true; lib.settings.record.w = 3; lib.settings.record.l = 1; lib.saveSettings();
+  lib = D.createLibrary(m);
+  assert.deepEqual(lib.settings.coach, { play: true }); assert.deepEqual(lib.settings.record, { w: 3, l: 1, d: 0 });
+  // damaged or hostile values fall back to defaults instead of reaching the page
+  const bad = D.parseSettings(JSON.stringify({ coach: { play: 'yes', attack: true, other: true, done: 1 }, record: { w: -2, l: 1.5, d: '<b>', x: 9 } }));
+  assert.deepEqual(bad.coach, { attack: true }); assert.deepEqual(bad.record, { w: 0, l: 0, d: 0 });
+  assert.deepEqual(D.parseSettings('{"coach":[1],"record":"7"}').record, { w: 0, l: 0, d: 0 });
+  eq(D.parseSettings('{"record":{"w":1e12}}').record.w, 99999); // an absurd count is capped
+  // a blocked store keeps the numbers for the session
+  const blocked = D.createLibrary(memory({}, { failWrites: true }));
+  blocked.settings.record.w++; blocked.saveSettings();
+  eq(blocked.settings.record.w, 1); eq(blocked.persistent, false);
 });

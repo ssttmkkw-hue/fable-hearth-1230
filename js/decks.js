@@ -162,11 +162,19 @@ export function parseLibrary(text) {
   return out;
 }
 
+/** Steps of the first-game guidance. `done` ends it for good. */
+export const COACH_KEYS = Object.freeze(['play', 'attack', 'rest', 'power', 'guard', 'end', 'done']);
 export function parseSettings(text) {
-  const out = { muted: false, quick: false };
+  const out = { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 } };
   try {
     const v = JSON.parse(text || '{}');
-    if (v && typeof v === 'object') { out.muted = v.muted === true; out.quick = v.quick === true; if (KEEPERS[v.keeper]) out.legacyKeeper = v.keeper; }
+    if (v && typeof v === 'object') {
+      out.muted = v.muted === true; out.quick = v.quick === true;
+      if (KEEPERS[v.keeper]) out.legacyKeeper = v.keeper;
+      // first-game tips already learned, and the running tally of finished duels
+      if (v.coach && typeof v.coach === 'object') for (const k of COACH_KEYS) if (v.coach[k] === true) out.coach[k] = true;
+      if (v.record && typeof v.record === 'object') for (const k of ['w', 'l', 'd']) { const n = v.record[k]; if (Number.isInteger(n) && n > 0) out.record[k] = Math.min(n, 99999); }
+    }
   } catch { /* defaults */ }
   return out;
 }
@@ -176,7 +184,7 @@ export function parseSettings(text) {
  * degrades to memory-only when the browser refuses reads or writes.
  */
 export function createLibrary(storage) {
-  const lib = { saved: [], selection: { deck: 'preset-iva', opponent: AUTO }, settings: { muted: false, quick: false }, warning: null, persistent: true };
+  const lib = { saved: [], selection: { deck: 'preset-iva', opponent: AUTO }, settings: { muted: false, quick: false, coach: {}, record: { w: 0, l: 0, d: 0 } }, warning: null, persistent: true };
   const read = (key) => { try { return storage.getItem(key); } catch { lib.persistent = false; return null; } };
   const write = (key, value) => {
     try { storage.setItem(key, value); lib.persistent = true; return true; } catch { lib.persistent = false; return false; }
@@ -202,7 +210,7 @@ export function createLibrary(storage) {
     : lib.get(lib.selection.opponent));
 
   lib.save = () => write(DECKS_KEY, JSON.stringify({ version: 1, decks: lib.saved.map(copyDeck), selection: { ...lib.selection } }));
-  lib.saveSettings = () => write(SETTINGS_KEY, JSON.stringify({ muted: !!lib.settings.muted, quick: !!lib.settings.quick }));
+  lib.saveSettings = () => write(SETTINGS_KEY, JSON.stringify({ muted: !!lib.settings.muted, quick: !!lib.settings.quick, coach: { ...lib.settings.coach }, record: { ...lib.settings.record } }));
 
   lib.select = (deckId, opponent) => {
     if (deckId) lib.selection.deck = deckId;
@@ -252,6 +260,8 @@ export function createLibrary(storage) {
   const settings = parseSettings(read(SETTINGS_KEY));
   lib.settings.muted = settings.muted;
   lib.settings.quick = settings.quick;
+  lib.settings.coach = settings.coach;
+  lib.settings.record = settings.record;
   const legacy = text == null && !!settings.legacyKeeper; // round-one keeper choice
   if (legacy) lib.selection.deck = 'preset-' + settings.legacyKeeper;
   if (!lib.persistent) lib.warning = 'blocked';
