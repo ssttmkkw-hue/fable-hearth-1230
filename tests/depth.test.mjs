@@ -294,6 +294,14 @@ test('advice: warnings fire on the lists they describe, for full decks and for d
   // a wide Kiln list with no row bonus is pointed at one; with Kiln Spill it is warned about its own sweep
   const wide = counts(['N03', 'N03', 'K05', 'K05', 'N07', 'N07', 'N20', 'N20', 'K01', 'K01', 'N02', 'N02', 'N05', 'N05', 'K03', 'K03', 'N06', 'N06', 'K04', 'K04', 'K08', 'K08', 'N09', 'N09']);
   assert.ok(codes(wide).includes('rally') && codes(wide).includes('spillSelf'));
+  // Kiln Spill with Last Lights: the note says which die to its 2 damage and which survive it
+  const lights = counts(['K08', 'K08', 'K01', 'K01', 'N09', 'N09', 'N16', 'N16', 'K11', 'K11', 'N05', 'N05', 'N06', 'N06', 'N12', 'N12', 'N18', 'N18', 'N19', 'N19', 'N10', 'N10', 'N15', 'N15']);
+  const spill = analyze({ keeper: 'iva', cards: lights }).notes.find((n) => n.code === 'spill');
+  assert.ok(spill, 'the spill note fires');
+  assert.deepEqual(spill.small, ['Coalfoot Kit', 'Parcel Gull']);
+  assert.deepEqual(spill.sturdy, ['Ash Sail Barge', 'Paperwork Drake']);
+  const said = T.adviceText.spill(spill);
+  assert.ok(/destroyed/.test(said) && /2 health or less/.test(said) && /Paperwork Drake survive/.test(said), said);
   // every note has copy, and a sound list says so
   for (const cards of [heavy, half, spells, plain, wide]) for (const n of analyze({ keeper: 'iva', cards }).notes) assert.ok(T.adviceText[n.code](n).length > 20 && T.adviceKind[n.kind], n.code);
   assert.ok(codes(counts(PRESETS['preset-iva'].cards)).includes('sound'));

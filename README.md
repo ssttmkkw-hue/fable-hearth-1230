@@ -35,11 +35,11 @@ It also works from a nested path (for example GitHub Pages under `/fable-hearth-
 - `npm test`: rules, cards, decks, storage, opponent fixtures, opponent levels, challenges and deck advice (Node, no browser).
 - `node tests/sim.mjs 1000`: seeded starter duels between two bots, by deck and seat. `node tests/sim-custom.mjs 300`: random legal decks. `node tests/sim-matrix.mjs 400`: cross matchup, mirrors, search with and without the reply pass, plays per card. `node tests/sim-levels.mjs 150`: the three opponent levels against each other. `node tests/sim-archetypes.mjs 100`: the six sample lists against each other. `node tests/sim-audit.mjs 4000`: every card across random legal decks.
 - Browser checks need Chrome and `puppeteer-core` somewhere on `NODE_PATH`, with the site served locally:
-  `node tests/<name>.mjs http://127.0.0.1:8765/ 390 844` for `browser`, `table-browser`, `decks-browser`, `presentation-browser`, `lifecycle-browser`, `feel-browser` and `depth-browser`.
+  `node tests/<name>.mjs http://127.0.0.1:8765/ 390 844` for `browser`, `table-browser`, `decks-browser`, `presentation-browser`, `lifecycle-browser`, `feel-browser`, `depth-browser` and `juice-browser`.
 
 ### Status and limits
 
-Iteration 7 is in (review prompt 3, strategic depth): three opponent levels, eight challenges, four recipe lists with a matchup matrix, deck advice in the editor and a simulated audit of all 48 cards. One card differs from the original brief as a result (Skyvault Roc is 7/7 and deals 1; it was 8/8 dealing 2), and the two starter lists differ from it since round 4. The full log, measurements and known limits are in [docs/progress.md](docs/progress.md).
+Round 8 is in (interaction particles in three crew families, drag trails, charge and refusal feedback, and Replace a card for full decks in the editor). Before it, iteration 7 (review prompt 3, strategic depth): three opponent levels, eight challenges, four recipe lists with a matchup matrix, deck advice in the editor and a simulated audit of all 48 cards. One card differs from the original brief as a result (Skyvault Roc is 7/7 and deals 1; it was 8/8 dealing 2), and the two starter lists differ from it since round 4. The full log, measurements and known limits are in [docs/progress.md](docs/progress.md).
 
 Known limits in short: no person has play-tested or listened to this build (all checks are automated, touch is emulated); the Tide board lists lose heavily to Kiln sweeps in bot play; matches between slow lists run long; Classic mode (seven slots, 30 cards) from the review was not built; no screen-reader pass.
 

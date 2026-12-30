@@ -11,6 +11,7 @@ import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSh
 import { initDeckUi, openMatchup, openDecks, editSelected, renderNotice, deckEscape } from './deckui.js';
 import * as SND from './audio.js';
 import { sceneryHtml, soundIcon } from './scenery.js';
+import { createParticles } from './particles.js';
 
 
 const params = new URLSearchParams(location.search);
@@ -64,6 +65,8 @@ function sleep(n) {
 function flushSleeps() {
   for (const e of [...pending]) if (e.sleep) { cancelAfter(e); e.fn(); }
 }
+/** Interaction particles: cosmetic, capped, on the same timers as everything else. */
+const P = createParticles({ layer: $('fx'), after, dur, reduced });
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const desktop = matchMedia('(min-width: 1100px) and (min-height: 620px)');
 /** Last input family, so keyboard players get focus moved for them and pointer players do not. */
@@ -80,7 +83,7 @@ const G = {
   puzzle: null, pzEnded: false, pzVerdict: null, level: 'standard',
 };
 const newStats = () => [0, 1].map(() => ({ face: 0, kills: 0, played: 0, mended: 0, best: 0 }));
-window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get stats() { return G.stats; }, get tip() { return G.tip; }, get puzzle() { return G.puzzle && { id: G.puzzle.id, verdict: G.pzVerdict }; }, get level() { return G.level; }, startPuzzle(id) { return startPuzzle(id); }, get sel() { return G.sel && { mode: G.sel.mode, kind: G.sel.kind, card: G.sel.card }; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
+window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get stats() { return G.stats; }, get tip() { return G.tip; }, get puzzle() { return G.puzzle && { id: G.puzzle.id, verdict: G.pzVerdict }; }, get level() { return G.level; }, startPuzzle(id) { return startPuzzle(id); }, get sel() { return G.sel && { mode: G.sel.mode, kind: G.sel.kind, card: G.sel.card }; }, get fx() { return { active: P.active, max: P.max }; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
   // development diagnostics: lose every pending wait, as if their callbacks were never delivered
   dropWaits() { for (const e of pending) clearTimeout(e.t); pending.clear(); },
   // the match record: replaying these actions on a match created from this seed and these lists gives the same result
@@ -136,7 +139,7 @@ function toggleSpeed() {
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-speed]')) toggleSpeed(); });
 /** A refused action: say why, with a distinct low cue when mana is the reason. */
-function deny(reason) { toast(reasonText(reason)); SND.cue(reason === 'mana' ? 'lowmana' : 'deny'); }
+function deny(reason, el) { toast(reasonText(reason)); SND.cue(reason === 'mana' ? 'lowmana' : 'deny'); rejectFx(el); }
 
 // ---------- home ----------
 function duelSide(deck, mine, auto) {
@@ -645,7 +648,53 @@ function posOf(id) {
   return m ? { x: m.x, y: m.y } : null;
 }
 function clearMarks() { for (const m of marks.values()) m.el.remove(); marks.clear(); }
-function clearFx() { marks.clear(); $('fx').replaceChildren(); }
+function clearFx() { marks.clear(); P.clear(); $('fx').replaceChildren(); }
+// ---------- interaction feedback ----------
+// What the hand does before the rules answer: a press, a charge, a refusal. All of it is decoration
+// started and forgotten in the same call; nothing waits for it and reduced motion gets the static part only.
+const crewOfEl = (el) => (/crew-(kiln|tide)/.exec(el.className) || [0, 'common'])[1];
+const myCrew = () => KEEPERS[G.state.players[G.human].keeper].crew;
+/** Restart a short class on any element. */
+function pulse(el, cls, ms = 340) {
+  if (!el) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  after(() => el.classList.remove(cls), ms);
+}
+/** A playable card is pressed (or chosen from the keyboard): contact ripple, a few chips or drops, a rim of light. */
+function pressFx(el, pt) {
+  const crew = crewOfEl(el);
+  P.ripple(pt, crew);
+  P.emit(pt, crew, { count: 6, spread: 40, ms: 230 });
+  pulse(el, 'rim', 320);
+}
+/** An attacker gathers inward, a power rises: the moment before a target is chosen. */
+function chargeFx(el, crew, mode) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  P.emit({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, crew, { count: 6, spread: r.width * 0.72, ms: 270, mode });
+  pulse(el, 'charging', 400);
+}
+/** Refused: a dull outline and a short jiggle on the thing that said no. Never a spark. */
+function rejectFx(el) {
+  if (!el || !el.isConnected) return;
+  pulse(el, 'rejected', 440);
+  P.ripple(center(el), 'common', { cls: 'nope', ms: 300 });
+}
+/** Sharp streaks thrown onward from a heavy hit, in the direction the blow travelled. */
+let lastAtk = null;
+function impactFx(hits, ev, crew) {
+  let shown = 0;
+  for (const x of hits) {
+    if (x.shell || !(x.n >= 3) || shown >= 3) continue;
+    const to = posOf(x.id);
+    if (!to) continue;
+    const fromId = ev.combat ? (lastAtk && (x.id === lastAtk.target ? lastAtk.src : lastAtk.src === x.id ? lastAtk.target : null)) : ev.src;
+    const fromEl = fromId && fromId !== x.id ? elFor(fromId) : null, from = fromEl && center(fromEl);
+    P.emit(to, ev.combat && fromEl && fromEl.classList.contains('token') ? crewOfEl(fromEl) : crew,
+      { mode: 'cone', angle: from ? Math.atan2(to.y - from.y, to.x - from.x) : -Math.PI / 2, arc: from ? 1.5 : 6.3, count: x.n >= 5 ? 12 : 8, spread: 50, ms: 250, variant: shown % 2 ? undefined : 2 });
+    shown++;
+  }
+}
 /** A short-lived element in the effects layer, removed by a timer so nothing depends on animation callbacks. */
 function fxNode(cls, x, y, ms, html) {
   const n = h('i', cls, html);
@@ -958,6 +1007,8 @@ async function animate(ev) {
         } else { dismiss(node); await sleep(120); }
         const at = tok && center(tok);
         ring(at, def.crew === 'tide' ? 'water' : 'brass', 420);
+        // dust, chips or spray thrown low to both sides as the base meets the table
+        if (tok) P.emit({ x: at.x, y: at.y + tok.offsetHeight * 0.38 }, def.crew, { mode: 'skirt', count: 10, spread: tok.offsetWidth * 0.85, ms: 270 });
         SND.cue('land'); SND.cue(def.crew === 'tide' ? 'water' : 'brass');
         // keywords announce themselves as the unit lands
         if (def.kw.includes('surge')) { surgeLines(at); kwPop(ev.iid, 'surge', at); SND.cue('surge'); }
@@ -986,6 +1037,7 @@ async function animate(ev) {
     }
     case 'attack': {
       show(ev.snap);
+      lastAtk = { src: ev.src, target: ev.target };
       await lunge(ev.src, ev.target);
       // a Guard taking the blow for its side shows its plate at contact
       const c = E.findChar(ev.snap, ev.target);
@@ -1004,6 +1056,7 @@ async function animate(ev) {
       }
       show(ev.snap);
       popHits(hits);
+      impactFx(hits, ev, crew);
       if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { flare(cls === 'water' ? 'tide' : 'kiln'); const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
       await sleep(ev.combat ? 340 : 400);
       break;
@@ -1017,7 +1070,13 @@ async function animate(ev) {
     case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); ring(posOf(ev.id), 'steel', 380); SND.cue('armor'); await sleep(380); break;
     case 'summon':
       show(ev.snap);
-      ev.ids.forEach((id, i) => { const el = elFor(id); if (el) el.style.animationDelay = dur(i * 70) + 'ms'; });
+      ev.ids.forEach((id, i) => {
+        const el = elFor(id);
+        if (!el) return;
+        el.style.animationDelay = dur(i * 70) + 'ms';
+        const c = center(el);
+        after(() => P.emit({ x: c.x, y: c.y + el.offsetHeight * 0.38 }, crewOfEl(el), { mode: 'skirt', count: 4, spread: el.offsetWidth * 0.6, ms: 220 }), dur(i * 70 + 120));
+      });
       if (ev.ids.length) SND.cue('land');
       await sleep(260 + ev.ids.length * 40);
       break;
@@ -1343,7 +1402,7 @@ function keyFocus() {
 
 function beginPlay(iid) {
   const s = G.state, info = E.playInfo(s, G.human, iid);
-  if (!info.ok) { deny(info.reason); return; }
+  if (!info.ok) { deny(info.reason, handEl(iid)); return; }
   const def = info.def;
   if (def.type === 'minion' && s.players[G.human].board.length > 0) {
     G.sel = { mode: 'place', card: iid };
@@ -1360,9 +1419,9 @@ function beginPlay(iid) {
  * a click anywhere else, Cancel or Escape puts it back.
  */
 function pickUp(iid) {
-  if (G.busy) { deny('notYourTurn'); return; }
+  if (G.busy) { deny('notYourTurn', handEl(iid)); return; }
   const s = G.state, info = E.playInfo(s, G.human, iid);
-  if (!info.ok) { deny(info.reason); return; }
+  if (!info.ok) { deny(info.reason, handEl(iid)); return; }
   const def = info.def, minion = def.type === 'minion';
   if (minion && s.players[G.human].board.length > 0) { beginPlay(iid); return; }
   if (info.needsTarget) { SND.cue('lift'); afterSlot(iid, minion ? 0 : undefined); return; }
@@ -1389,11 +1448,14 @@ function chooseTarget(id) {
     if (sel.source === id) { clearSel(); return; }
     if (sel.kind === 'attack') {
       const info = E.attackInfo(G.state, sel.source);
-      deny(info.guarded ? 'guard' : info.surgeOnly ? 'surgeHero' : 'badTarget');
+      deny(info.guarded ? 'guard' : info.surgeOnly ? 'surgeHero' : 'badTarget', elFor(id));
       if (info.guarded) guardWall(info.targets);
-    } else deny('badTarget');
+    } else deny('badTarget', elFor(id));
     return;
   }
+  // the choice is confirmed: a short convergence on the target while the rules resolve
+  const tEl = elFor(id);
+  if (tEl) P.emit(center(tEl), myCrew(), { mode: 'in', count: 6, spread: 36, ms: 190 });
   if (sel.kind === 'attack') run({ type: 'attack', source: sel.source, target: id });
   else if (sel.kind === 'power') run({ type: 'power', target: id });
   else {
@@ -1414,6 +1476,7 @@ function tapChar(id) {
       SND.cue('lift');
       G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint: attackHint(info) };
       render();
+      chargeFx(elFor(id), crewOfEl(elFor(id)), 'in');
       selFocus();
       return;
     }
@@ -1428,10 +1491,11 @@ function tapPower(pl) {
   if (pl !== G.human || G.busy) { inspectKeeper(pl); return; }
   if (G.sel && G.sel.kind === 'power') { clearSel(); return; }
   const info = E.powerInfo(G.state, G.human);
-  if (!info.ok) { deny(info.reason); return; }
+  if (!info.ok) { deny(info.reason, elFor('pw' + pl)); return; }
   SND.cue('lift');
   G.sel = { mode: 'target', kind: 'power', source: 'pw' + pl, targets: info.targets, hint: powerHint() };
   render();
+  chargeFx(elFor('pw' + pl), myCrew(), 'up');
   selFocus();
 }
 
@@ -1506,6 +1570,8 @@ function startDrag(e) {
   const { kind, id, el, info, pid } = press;
   try { el.setPointerCapture(pid); } catch { /* capture is a nicety */ }
   drag = { kind, id, el, pid, mode: 'aim', over: false, slot: null, touch: e.pointerType !== 'mouse' };
+  // a dragged card leaves a sparse trail: one particle per stretch of real movement, never per event
+  if (kind === 'card') Object.assign(drag, { crew: info.def.crew, tx: e.clientX, ty: e.clientY, tt: performance.now() });
   SND.cue('lift');
   aim.focusEl = null; aim.x = e.clientX; aim.y = e.clientY;
   if (kind === 'card') {
@@ -1524,10 +1590,19 @@ function startDrag(e) {
   } else if (kind === 'attack') G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint: attackHint(info) };
   else G.sel = { mode: 'target', kind: 'power', source: id, targets: info.targets, hint: powerHint() };
   render();
+  if (kind === 'attack') chargeFx(el, crewOfEl(el), 'in');
+  else if (kind === 'power') chargeFx(el, myCrew(), 'up');
 }
 function moveDrag(e) {
   const d = drag;
   aim.x = e.clientX; aim.y = e.clientY;
+  if (d.crew) {
+    const now = performance.now();
+    if (now - d.tt >= 45 && Math.hypot(e.clientX - d.tx, e.clientY - d.ty) >= 28) {
+      d.tx = e.clientX; d.ty = e.clientY; d.tt = now;
+      P.emit({ x: e.clientX, y: e.clientY }, d.crew, { mode: 'trail', count: 1, ms: 320 });
+    }
+  }
   if (d.mode === 'aim') { updateTether(); return; }
   const tilt = Math.max(-8, Math.min(8, (e.clientX - press.x0) * 0.03));
   d.card.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%) rotate(${tilt.toFixed(1)}deg)`;
@@ -1536,6 +1611,7 @@ function moveDrag(e) {
   if (over !== d.over || slot !== d.slot) { d.over = over; d.slot = slot; render(); }
 }
 function endDragVisuals(d) {
+  P.clear('.trail');
   if (d.card) d.card.remove();
   try { d.el.releasePointerCapture(d.pid); } catch { /* already released */ }
   if (d.touch) aim.x = aim.y = null;
@@ -1576,6 +1652,7 @@ battleEl.addEventListener('pointerdown', (e) => {
   if (tok) pressTimer = after(() => { longFired = true; press = null; inspectMinion(tok.dataset.id); }, 480);
   const src = dragSource(e);
   press = src ? { ...src, x0: e.clientX, y0: e.clientY, pid: e.pointerId } : null;
+  if (src && src.kind === 'card') pressFx(src.el, { x: e.clientX, y: e.clientY });
 });
 battleEl.addEventListener('pointermove', (e) => {
   if (press && e.pointerId === press.pid) {
@@ -1641,6 +1718,8 @@ battleEl.addEventListener('click', (e) => {
   if (card) {
     const again = sel && sel.card === card.dataset.iid;
     if (sel) G.sel = null;
+    // the keyboard gets the same answer as a press, from the middle of the card
+    if (e.detail === 0 && card.classList.contains('playable')) pressFx(card, center(card));
     // wide layout with a mouse: pick the card up; a second click on it puts it back
     if (desktop.matches && lastPointer === 'mouse' && e.detail > 0) { if (again) render(); else pickUp(card.dataset.iid); return; }
     // keyboard and mouse users can reach every card directly; touch on a crowded fan gets the picker
@@ -1955,7 +2034,7 @@ function openHelp() {
 
 railIdle();
 renderSound();
-initDeckUi({ lib: LIB, startMatch, goHome, renderHome });
+initDeckUi({ lib: LIB, startMatch, goHome, renderHome, fx: P, pulse });
 showScreen('home');
 renderHome();
 if (AUTO) startMatch();

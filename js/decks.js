@@ -81,6 +81,27 @@ export function addCard(deck, cardId) {
   if (r.ok) deck.cards[cardId] = (deck.cards[cardId] || 0) + 1;
   return r;
 }
+/**
+ * Could this card go in if one other card came out? True only for a deck that is already full:
+ * every other rule (generated, crew, copies) is the same one canAdd applies.
+ */
+export function canReplace(deck, cardId) {
+  const d = CARDS[cardId];
+  if (!d || d.generated) return { ok: false, reason: 'generated' };
+  if (!allowedIn(cardId, deck.keeper)) return { ok: false, reason: 'crew' };
+  if ((deck.cards[cardId] || 0) >= MAX_COPIES) return { ok: false, reason: 'copies' };
+  if (countCards(deck) < DECK_SIZE) return { ok: false, reason: 'room' };
+  return { ok: true };
+}
+/** Take one copy of outId out and put one copy of inId in, or change nothing at all. */
+export function replaceCard(deck, outId, inId) {
+  const r = canReplace(deck, inId);
+  if (!r.ok) return r;
+  if (outId === inId || !Object.hasOwn(deck.cards, outId) || !(deck.cards[outId] > 0)) return { ok: false, reason: 'swap' };
+  removeCard(deck, outId);
+  deck.cards[inId] = (deck.cards[inId] || 0) + 1;
+  return { ok: true };
+}
 export function removeCard(deck, cardId) {
   if (!deck.cards[cardId]) return false;
   if (--deck.cards[cardId] <= 0) delete deck.cards[cardId];

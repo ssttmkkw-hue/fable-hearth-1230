@@ -447,26 +447,73 @@ function renderAdvice() {
     ? `<span class="adv-try">${T.tryCards}: ${n.cards.slice(0, 3).map((id) => `<button type="button" data-open="${id}">${CARDS[id].name}</button>`).join('')}</span>` : ''}</li>`).join('');
   $('ed-advice-body').innerHTML = (a.total >= 10 ? `<p class="adv-why"><b>${T.styleOf[a.style]}.</b> ${T.styleWhy[a.style]} ${T.avgCost(a.avg)}.</p><ul class="adv-roles">${roles}</ul>` : '') + `<ul class="adv-notes">${notes}</ul>`;
 }
-function deckChanged(bumpId) {
+/**
+ * Redraw after the draft changed. `ids` are the cards whose count moved: their copy pips and deck
+ * rows pulse, the deck count bumps, and `fx` ({ pt, crew, how, top }) throws a few crew-coloured
+ * particles from where the player touched. The grid is not rebuilt, so scroll and filters stay.
+ */
+function deckChanged(ids, fx) {
   renderHead(); refreshTiles(); renderPanel();
-  if (bumpId) {
-    const hd = $('ed-handle').querySelector('.hd-count');
-    hd.classList.remove('bump'); void hd.offsetWidth; hd.classList.add('bump');
+  ids = ids ? [].concat(ids) : [];
+  if (!ids.length) return;
+  const hd = $('ed-handle').querySelector('.hd-count');
+  hd.classList.remove('bump'); void hd.offsetWidth; hd.classList.add('bump');
+  for (const id of ids) {
+    const tile = $('ed-grid').querySelector(`.tile[data-id="${id}"] .pips`), row = $('ed-rows').querySelector(`li[data-id="${id}"] .d-n`);
+    if (tile) ctx.pulse(tile, 'bump', 340);
+    if (row) row.classList.add('bump');
   }
+  if (!fx || !fx.pt) return;
+  if (fx.how === 'sub') ctx.fx.emit(fx.pt, fx.crew, { count: 3, spread: 22, ms: 200, top: fx.top });
+  else { ctx.fx.ripple(fx.pt, fx.crew, { top: fx.top }); ctx.fx.emit(fx.pt, fx.crew, { count: 6, spread: 26, ms: 240, mode: 'up', top: fx.top }); }
+  // the count answers from its own place when it is on screen and not behind a sheet
+  const r = hd.getBoundingClientRect();
+  if (r.width && !fx.top) ctx.fx.ripple({ x: r.left + 18, y: r.top + r.height / 2 }, fx.crew, { ms: 300 });
 }
+const mid = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 function addReason(reason) {
   return reason === 'crew' ? T.crewLocked(edKeeper(), otherKeeper(Ed.deck.keeper).crewName) : ADD_REASONS[reason];
 }
-function tryAdd(id) {
+function tryAdd(id, from, top) {
+  const pt = mid(from);
   const r = D.addCard(Ed.deck, id);
-  if (!r.ok) { toast(addReason(r.reason)); return false; }
-  deckChanged(id);
+  if (!r.ok) { toast(addReason(r.reason)); if (from && !top) ctx.pulse(from, 'rejected', 440); return false; }
+  deckChanged(id, { pt, crew: CARDS[id].crew, how: 'add', top });
   return true;
 }
-function tryRemove(id) {
+function tryRemove(id, from, top) {
+  const pt = mid(from);
   if (!D.removeCard(Ed.deck, id)) return false;
-  deckChanged(id);
+  deckChanged(id, { pt, crew: CARDS[id].crew, how: 'sub', top });
   return true;
+}
+/**
+ * A full deck: pick the copy that makes room. Both halves of the swap are applied together by
+ * D.replaceCard, so the draft is never at 23 or 25 cards and Cancel leaves it exactly as it was.
+ */
+function replaceSheet(id) {
+  const def = CARDS[id];
+  const node = h('div', 'swap', `<h2>${T.replaceCard}<small>${T.replaceWith(def)}</small></h2><ul class="swap-list"></ul><div class="btn-row"><button type="button" class="btn" data-no data-focus>${T.cancel}</button></div>`);
+  const list = node.querySelector('.swap-list');
+  for (const out of Object.keys(Ed.deck.cards).sort((a, b) => D.SORTED.indexOf(a) - D.SORTED.indexOf(b))) {
+    if (out === id) continue;
+    const o = CARDS[out], n = Ed.deck.cards[out];
+    const li = h('li', `drow crew-${o.crew}`, `<button type="button" class="drow-main" data-out="${out}" aria-label="${T.replaceOut} one ${o.name}, ${o.cost} mana, ${n} in deck"><span class="d-cost">${o.cost}</span><span class="d-name">${o.name}</span><span class="swap-out" aria-hidden="true">${T.replaceOut}</span><span class="d-n">×${n}</span></button>`);
+    list.append(li);
+  }
+  node.querySelector('[data-no]').onclick = () => inspectCollection(id, 'add');
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-out]');
+    if (!b) return;
+    const out = b.dataset.out, r = D.replaceCard(Ed.deck, out, id);
+    if (!r.ok) { toast(addReason(r.reason) || T.deckInvalid); inspectCollection(id, 'add'); return; }
+    deckChanged([out, id]);
+    toast(T.replaced(CARDS[out].name, def.name));
+    inspectCollection(id, 'close');
+    const pips = document.querySelector('#sheet .pips.big');
+    if (pips) { ctx.pulse(pips, 'bump', 340); ctx.fx.ripple(mid(pips), def.crew, { top: true }); ctx.fx.emit(mid(pips), def.crew, { count: 8, spread: 30, ms: 260, mode: 'up', top: true }); }
+  });
+  openSheet(node, { cls: 'narrow', label: T.replaceCard });
 }
 
 function inspectCollection(id, focus = 'add') {
@@ -476,16 +523,20 @@ function inspectCollection(id, focus = 'add') {
   const big = makeCard(def);
   big.classList.add('full', 'big');
   node.append(big);
-  const addFocus = can.ok && focus === 'add', subFocus = !addFocus && n > 0 && focus !== 'close';
+  const swap = !can.ok && can.reason === 'full' && D.canReplace(Ed.deck, id).ok;
+  const addFocus = (can.ok || swap) && focus === 'add', subFocus = !addFocus && n > 0 && focus !== 'close';
   const side = h('div', 'i-side', `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell} · ${crew}</p>
     <ul class="gloss">${glossary(def)}</ul>
     <p class="copies"><span class="pips big"><i class="${n >= 1 ? 'on' : ''}"></i><i class="${n >= 2 ? 'on' : ''}"></i></span> ${T.inDeck(n)} <small>· ${T.deckCount(D.countCards(Ed.deck))}</small></p>
     ${can.ok ? '' : `<p class="why">${can.reason === 'crew' ? T.crewLocked(k, otherKeeper(k.id).crewName) : ADD_REASONS[can.reason]}</p>`}
-    <div class="btn-row"><button type="button" class="btn" data-close ${addFocus || subFocus ? '' : 'data-focus'}>${T.close}</button><button type="button" class="btn" data-sub ${n ? '' : 'disabled'} ${subFocus ? 'data-focus' : ''}>− ${T.remove}</button><button type="button" class="btn primary" data-add ${can.ok ? '' : 'disabled'} ${addFocus ? 'data-focus' : ''}>+ ${T.add}</button></div>`);
+    <div class="btn-row"><button type="button" class="btn" data-close ${addFocus || subFocus ? '' : 'data-focus'}>${T.close}</button><button type="button" class="btn" data-sub ${n ? '' : 'disabled'} ${subFocus ? 'data-focus' : ''}>− ${T.remove}</button>${swap ? `<button type="button" class="btn primary" data-swap ${addFocus ? 'data-focus' : ''}>⇄ ${T.replaceCard}</button>` : `<button type="button" class="btn primary" data-add ${can.ok ? '' : 'disabled'} ${addFocus ? 'data-focus' : ''}>+ ${T.add}</button>`}</div>`);
   node.append(side);
   side.querySelector('[data-close]').onclick = closeSheet;
-  side.querySelector('[data-add]').onclick = () => { tryAdd(id); inspectCollection(id, 'add'); };
-  side.querySelector('[data-sub]').onclick = () => { tryRemove(id); inspectCollection(id, 'sub'); };
+  // the sheet is rebuilt after each change, so the particles start from where the button was
+  const again = (how, ok) => { inspectCollection(id, how); if (!ok) return; const pips = document.querySelector('#sheet .pips.big'); if (pips) ctx.pulse(pips, 'bump', 340); };
+  if (swap) side.querySelector('[data-swap]').onclick = () => replaceSheet(id);
+  else side.querySelector('[data-add]').onclick = (e) => again('add', tryAdd(id, e.currentTarget, true));
+  side.querySelector('[data-sub]').onclick = (e) => again('sub', tryRemove(id, e.currentTarget, true));
   openSheet(node, { label: def.name });
 }
 
@@ -567,7 +618,7 @@ function wire() {
   $('ed-active').addEventListener('click', (e) => { const b = e.target.closest('[data-clear]'); if (b) clearFilter(b.dataset.clear, b.dataset.val); });
   $('ed-grid').addEventListener('click', (e) => {
     const add = e.target.closest('[data-add]');
-    if (add) { tryAdd(add.dataset.add); return; }
+    if (add) { tryAdd(add.dataset.add, add); return; }
     const clear = e.target.closest('[data-clear]');
     if (clear) { clearFilter('all'); return; }
     const open = e.target.closest('[data-open]');
@@ -580,7 +631,7 @@ function wire() {
     const key = add ? 'add' : sub ? 'sub' : 'open';
     const card = add ? id.add : sub ? id.sub : id.open;
     if (key === 'open') { inspectCollection(card, 'close'); return; }
-    if (key === 'add') tryAdd(card); else tryRemove(card);
+    if (key === 'add') tryAdd(card, add); else tryRemove(card, sub);
     // keep keyboard focus on the same control after the list is rebuilt
     const again = $('ed-rows').querySelector(`[data-${key}="${card}"]`) || $('ed-rows').querySelector('button') || $('ed-handle');
     again.focus({ preventScroll: true });

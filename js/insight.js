@@ -80,7 +80,11 @@ export function analyze(deck, size = 24) {
   if (c('rally') >= 3 && c('wide') + c('early') < 7) note('tip', 'crowd', { cards: want(['N03', 'N07', crew === 'kiln' ? 'K05' : 'N20']) });
   if (c('trick') >= 4 && minions * k < 13) note('tip', 'tricks');
   if (c('shell') >= 5 && c('trick') < 2) note('tip', 'shells', { cards: want(crew === 'tide' ? ['T09', 'N04', 'T04'] : ['N04', 'K02']) });
-  if (crew === 'kiln' && has('K08') && c('lastLight') >= 4) note('good', 'spill');
+  if (crew === 'kiln' && has('K08') && c('lastLight') >= 4) {
+    // the Spill deals 2: only Last Lights that die to it fire, so say which ones do at full health
+    const mine = Object.keys(deck.cards).filter((id) => has(id) && CARDS[id] && CARDS[id].lastLight).sort();
+    note('good', 'spill', { small: mine.filter((id) => CARDS[id].hp <= 2).map((id) => CARDS[id].name), sturdy: mine.filter((id) => CARDS[id].hp > 2).map((id) => CARDS[id].name) });
+  }
   if (crew === 'kiln' && has('K08') && c('early') + c('wide') >= 10) note('warn', 'spillSelf');
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');

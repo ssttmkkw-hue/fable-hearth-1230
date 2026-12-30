@@ -511,3 +511,66 @@ Source: `docs/评审-20261230-1806.md`, "Iteration 3 — V0.6". **Review prompt 
 ### Next concrete task
 
 Round 8 prompt in `docs/评审-20261231-0030.md` (strategic integration, balance, deck identity): audit this round's systems together, shrink the worst matrix cells (Slow Forge against Tide, Deep Ledger mirror seat advantage) with at most 4 to 6 card or list changes, address the fatigue-heavy starter games, and extend deck advice. After the review prompts, the owner's feedback points to richer particle effects and more keywords, archetypes and combos.
+
+## Round 8 of 17 · Review prompt "Round 8" (tactile interaction, particle effects, deck experimentation) · 2026-12-31
+
+Source: `docs/评审-20261231-0212.md`, "Round 8 — Tactile Interaction, Particle Effects and Deck Experimentation". **That prompt is complete; the same review's Round 9 prompt (Salvage, death synergies, two archetypes) is next.** The note at the end of iteration 7 pointed at an older review's round 8 (`评审-20261231-0030.md`); the 02:12 review replaced it and was followed instead. Rules, cards, recipes and the opponent were not changed. `docs/player-feedback-1231.md` is now in the repository and was read.
+
+### Completed
+
+- **Particle module** (`js/particles.js`, new, about 110 lines): `emit(point, family, options)`, `ripple(point, family)`, `clear(selector)`, and a cap of 56 live particles. Elements go in the existing `#fx` layer and are removed by the table's own `after()` timers; there is no new animation-frame loop and nothing waits on a particle. A second layer `#fx-top` is created on demand for effects that start inside a sheet. Randomness is `Math.random`; the engine's seeded stream is untouched.
+- **Three families that differ in shape and motion, not only colour** (`css/style.css`):
+  - Kiln: clipped copper chips, diamond embers and hot streaks; straight path, about 190 ms, most of the distance in the first fifth, then a slight rise.
+  - Tide: round droplets, pale crest arcs and tailed drops; curved path, about 250 ms, then a short fall.
+  - Harbor commons: ivory flecks, four-point brass glints and paper slivers; a short light scatter.
+- **Where they fire** (`js/ui.js`):
+  1. Pressing a playable hand card: a contact ripple in the family's shape, six particles from the press point, a rim of light on the card. Keyboard Enter or Space on a card gives the same from the card's centre.
+  2. Dragging a card: one trail particle per 28 px of real movement and at most one per 45 ms, in the card's family; removed at once on release, cancel or Escape.
+  3. Selecting a ready attacker (tap, click or drag): six particles converge on it and its frame brightens. Preparing the power: particles rise around it in the keeper's family. Tether, target outlines and numbers are untouched.
+  4. Confirming a target: six particles converge on the target as the action is submitted.
+  5. A minion landing from hand: ten particles thrown low to both sides of its base, on the same beat as the existing ripple. Summoned tokens get four each.
+  6. A hit of 3 or more (not a Shell break): eight or twelve streaks in a cone along the direction the blow travelled, at most three targets per event. Shell, armor, heal and Last Light keep their own cues and get none of this.
+  7. A refused action (blocked by a Guard, bad target, unaffordable power or pick-up): dashed red outline and a small sideways jiggle on the thing refused, a dashed ring, the existing toast and sound. No particles.
+- **Deck editor** (`js/deckui.js`): adding or removing a card pulses that tile's copy pips, the row count and the deck count, and throws a few particles in the card's family from the button (rising for an add, three scattered for a remove). The grid is not rebuilt, so scroll position and filters stay. A refused add marks the button.
+- **Replace a card** (`D.canReplace`, `D.replaceCard` in `js/decks.js`; sheet in `js/deckui.js`): when the deck has 24 cards and the inspected card is otherwise addable, the disabled Add button is replaced by "⇄ Replace a card". It lists every other card in the deck with cost, name and copies; choosing one removes that copy and adds the new card in one model call that either does both or changes nothing. Cancel returns to the card; Escape closes; neither changes the draft. Third copies, generated cards and other-crew cards are refused by the same rules as adding. Starters and recipes still open as copies.
+- **Kiln Spill advice corrected** (`js/insight.js`, `js/strings.js`): it now says the Spill deals 2 to every minion, that a Last Light fires only when its minion is destroyed, names the deck's Last Lights that die to it at full health and the ones that survive and must be damaged first.
+- **Reduced motion**: `emit` and `ripple` create nothing. The rim, the charge highlight, the refusal outline and the toast remain.
+
+### Defect found and fixed during self-test
+
+- The first version passed every automated check and was nearly invisible. The whole flight used one ease-out curve, so a particle had covered its path and dropped to 13% opacity by the middle of its life. Frames frozen at 45% of the animation showed it. Particles now travel fast, hold at full opacity until 62 to 72% of their life and fade after that, and are about 40% larger. The lesson for later rounds: count checks do not show whether an effect can be seen; freeze the animation and look.
+
+### Tests run and observed results
+
+- `npm test`: **148 passed, 0 failed** (was 147). New: the replacement model (every refusal leaves the draft byte for byte unchanged, including a third copy, a generated card, the other crew, a card not in the deck and `__proto__`; a swap keeps 24 and stays legal; the starter is not touched). Extended: the Spill note lists the right cards and says "destroyed" and "2 health or less".
+- `node tests/sim.mjs 100`: 100 finished, 83 by damage and 17 by fatigue, 0 failures (regression only; rules unchanged).
+- **New `tests/juice-browser.mjs`**, headless Chrome, **0 problems at 390×844, 1440×900 and 320×568**, and again at 390×844 after the visibility fix. It checks: 4 to 7 particles of the right family and one ripple per press for Kiln, Tide and commons; clipped shapes for Kiln and round ones for Tide; Kiln shorter-lived than Tide (measured 166 to 196 ms against 233 to 281 ms); pointer-transparent and `aria-hidden`; the keyboard path; 100 pointer moves in a drag giving 23 trail particles with at most 8 alive at once; the trail gone on Escape and nothing spent; a drop followed by four rapid presses playing the card exactly once; charge on attacker and power with targets still outlined; a Guard refusal with the outline, the toast, no particles and no action; convergence on a confirmed target; streaks on a 5-damage hit; an empty effects layer afterwards; particles cleared when a challenge starts mid-effect and on a new match; under `prefers-reduced-motion` no particle or ripple at all while the static answers and the played card remain; in the editor the refused 25th card, no Replace for a card at two copies, the replace list, Cancel and Escape leaving the draft identical, the swap keeping 24 and "Ready", scroll position kept, add and remove feedback, starters and recipes untouched and nothing saved.
+- Regressions, one run at a time, **0 problems in every run**: `feel-browser`, `table-browser`, `decks-browser` at 390×844 and 1440×900; `lifecycle-browser`, `depth-browser` and `browser` (a full match per starter through the UI) at 390×844; `presentation-browser` at 390×844 and 320×568; `decks-browser` at 320×568. `juice-browser`, `presentation-browser`, `feel-browser`, `table-browser` and `lifecycle-browser` were run again on the final files after the visibility fix; the other runs listed finished before or during it (the fix changed particle keyframes and sizes only). Not run this round: 844×390 and 768×1024.
+- **Busy-turn frame timing** (the existing benchmark in `presentation-browser`: two full rows, Kiln Spill with four Last Lights, Redshift Gong, five attacks, Foundry Comet; CPU throttled 4×; headless Chrome without a GPU; shared host). The turn is submitted by script, so it includes the new landing and impact particles but not presses or drags.
+
+  | Viewport | Frames | Median | 95th pct | Worst | Over 33 ms | Over 50 ms | Load |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | 390×844, before the visibility fix | 717 | 16.7 ms | 16.8 ms | 67 ms | 11 | 2 | 3.1 |
+  | 390×844, final files | 699 | 16.7 ms | 16.8 ms | 100 ms | 14 | 4 | 8.9 |
+  | 320×568, final files | 726 | 16.7 ms | 16.8 ms | 50 ms | 5 | 2 | 3.6 |
+
+  Round 6 measured 16.8 to 33.4 ms at the 95th percentile on the same benchmark under load 6 to 12, so nothing here shows the particles costing frames. The worst frame follows the host's load as before.
+- Looked at by eye: every family and mode frozen mid-flight on one frame; the replace offer and list at 390×844 and 320×568; the refusal and charge moments.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** Touch is emulated, and the pointer in the new test is a mouse at every size. Whether the effects feel right at real speed is unverified; only frozen frames and counts were inspected.
+- Frame timing comes from a shared host with CPU throttled 4×, without a GPU. It does not show what a low-end phone does with `filter: drop-shadow` on the Kiln particles; if that is slow there, removing that one rule is the fix.
+- The older bursts (death paper, shell shards, heal drops) are not counted against the cap of 56; they are bounded by their own counts.
+- On a touch layout a tap on an unaffordable card still opens the card sheet with the reason, as before, so the refusal pulse is seen mostly on blocked attacks, bad targets, the power, and desktop pick-up.
+- The tile's + button in a full deck still only explains that the deck is full; Replace is reached by opening the card.
+- Not done from the review's wider list, by design of this round: no new cards, keywords or recipes; no balance changes. Carried over: the matchup matrix is uneven (Slow Forge over Long Watch 92%), starter games are long, no screen-reader pass.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/juice-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`.
+- Diagnostic added: `__wh.fx` gives `{ active, max }` for the particle cap.
+
+### Next concrete task
+
+Round 9 prompt in `docs/评审-20261231-0212.md`: the Salvage keyword in the engine, three new collectible cards with illustrations, two recipes (Kiln "Ash Exchange", Tide "Wrecklight Watch"), a visible Salvage cue built on `js/particles.js`, the search-state identity and lethal pruning in `js/ai.js`, deck advice for the new condition, and a measured matrix for the new lists.

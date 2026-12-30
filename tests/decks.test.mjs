@@ -252,3 +252,39 @@ test('settings: first-game tips and the duel record are validated, stored and re
   blocked.settings.record.w++; blocked.saveSettings();
   eq(blocked.settings.record.w, 1); eq(blocked.persistent, false);
 });
+
+test('replacing: one out and one in together on a full deck, or nothing changes', () => {
+  const [iva] = D.presetDecks();
+  const full = D.copyDeck(iva); full.id = ''; // an editable copy, as the editor makes from a starter
+  const inId = D.SORTED.find((id) => D.allowedIn(id, 'iva') && !full.cards[id]);
+  const outId = Object.keys(full.cards)[0];
+  // adding alone is refused, replacing is offered
+  eq(D.canAdd(full, inId).reason, 'full');
+  assert.deepEqual(D.canReplace(full, inId), { ok: true });
+  const before = JSON.stringify(full);
+  // every refusal leaves the draft byte for byte as it was
+  const tide = D.SORTED.find((id) => CARDS[id].crew === 'tide');
+  const gen = Object.keys(CARDS).find((id) => CARDS[id].generated);
+  eq(D.replaceCard(full, outId, tide).reason, 'crew');
+  eq(D.replaceCard(full, outId, gen).reason, 'generated');
+  eq(D.replaceCard(full, Object.keys(full.cards)[1], outId).reason, 'copies'); // would be a third copy
+  eq(D.replaceCard(full, inId, inId).reason, 'swap');
+  eq(D.replaceCard(full, 'N99', inId).reason, 'swap');
+  eq(D.replaceCard(full, tide, inId).reason, 'swap'); // not in the deck
+  eq(D.replaceCard(full, '__proto__', inId).reason, 'swap');
+  eq(JSON.stringify(full), before);
+  // the swap itself: still 24, still legal, counts moved by one each
+  assert.deepEqual(D.replaceCard(full, outId, inId), { ok: true });
+  eq(D.countCards(full), 24); eq(full.cards[outId], 1); eq(full.cards[inId], 1);
+  assert.ok(D.deckProblems(full).valid);
+  D.replaceCard(full, outId, inId);
+  eq(outId in full.cards, false); eq(full.cards[inId], 2);
+  eq(D.replaceCard(full, Object.keys(full.cards)[0], inId).reason, 'copies');
+  assert.ok(D.deckProblems(full).valid);
+  // a deck with room is told to add instead, and the starter itself was never touched
+  const draft = blank(); D.addCard(draft, outId);
+  eq(D.canReplace(draft, inId).reason, 'room');
+  eq(D.replaceCard(draft, outId, inId).reason, 'room');
+  assert.deepEqual(draft.cards, { [outId]: 1 });
+  eq(JSON.stringify(D.presetDecks()[0]), JSON.stringify(iva));
+});
