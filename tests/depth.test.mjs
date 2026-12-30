@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: four more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: six more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 4);
+  eq(recipes.length, 6);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: four more legal lists, immutable, playable and selectable like a 
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 6, 'six different sample lists');
+  eq(new Set(names).size, 8, 'eight different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 6);
+  eq(lib.catalog().length, 8);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -240,13 +240,19 @@ test('recipes: four more legal lists, immutable, playable and selectable like a 
   const lib2 = D.createLibrary(m2);
   eq(lib2.get('recipe-iva-tempo').name, 'Quick Hands'); assert.notEqual(lib2.saved[0].id, 'recipe-iva-tempo');
 });
-test('recipes: each of the six sample lists reads as the archetype it is sold as', () => {
+test('recipes: each of the sample lists reads as the archetype it is sold as', () => {
   const want = { 'preset-iva': 'aggro', 'preset-oru': 'control', 'recipe-iva-tempo': 'tempo', 'recipe-iva-forge': 'control', 'recipe-oru-value': 'value', 'recipe-oru-glass': 'tempo' };
   const styles = new Set();
   for (const d of [...D.presetDecks(), ...D.recipeDecks()]) {
     const a = analyze(d);
-    eq(a.style, want[d.id], `${d.name}: ${JSON.stringify(a.scores)}`);
-    assert.ok(d.style.toLowerCase().includes(T.styleOf[a.style].toLowerCase()), d.name + ' label matches the reading');
+    if (/salvage/.test(d.style)) {
+      // the two round 9 lists are sold on their mechanic, and the advice must find it
+      assert.ok(a.notes.some((n) => n.code === 'salvagePlan'), d.name + ' reads as a Salvage list');
+      assert.ok(a.counts.salvage >= 4, d.name);
+    } else {
+      eq(a.style, want[d.id], `${d.name}: ${JSON.stringify(a.scores)}`);
+      assert.ok(d.style.toLowerCase().includes(T.styleOf[a.style].toLowerCase()), d.name + ' label matches the reading');
+    }
     eq(a.notes.filter((n) => n.kind === 'warn').length, 0, d.name + ' has no warnings: ' + JSON.stringify(a.notes));
     styles.add(`${d.keeper} ${a.style}`);
   }

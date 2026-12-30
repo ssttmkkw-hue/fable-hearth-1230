@@ -779,6 +779,7 @@ body:not([data-screen="battle"]) #toast { bottom: auto; top: calc(var(--sat) + 6
 .pop.kw-shell { background: linear-gradient(#f2feff, #9fefff); }
 .pop.kw-surge { background: linear-gradient(#fff3cf, #ffb347); }
 .pop.kw-lastLight { background: linear-gradient(#f1e9ff, #c3b0ff); }
+.pop.kw-salvage { background: linear-gradient(#eafff4, #7fe0c2 55%, #e9c46a); border-color: #0f5a4c; }
 @keyframes popTag { 0% { opacity: 0; transform: translate(-50%, -80%) scale(.6); } 16% { opacity: 1; transform: translate(-50%, -150%) scale(1.12); } 28% { transform: translate(-50%, -150%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
 .pop.buff.temp { color: #ffb347; }
 .pop.fatigue { color: #d8c8ff; font-size: clamp(.9rem, 4.2vw, 1.2rem); }
@@ -933,3 +934,19 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .adv-try button { min-height: 30px; padding: 0 9px; border-radius: 99px; font: 700 .74rem var(--sans); color: #fff; background: #ffffff14; border: 1px solid #ffffff3a; position: relative; }
 .adv-try button::after { content: ""; position: absolute; inset: -7px -2px; }
 @media (max-width: 360px) { #btn-puzzles { white-space: nowrap; font-size: .98rem; padding: 0 6px; } #battle.puzzle #opp-hand { display: none; } }
+
+/* ---------- Round 9: Salvage ---------- */
+/* The marker on a Salvage card in hand: a hollow hook plate until one of your minions has died this turn, then lit. */
+.c-salv { position: absolute; top: -.35em; right: -.35em; width: 1.7em; height: 1.7em; font-size: 1.15em; z-index: 3; display: grid; place-items: center; border-radius: 50%; background: #171a33; border: .12em dashed #8f95b8; box-shadow: 0 .1em .3em #0009; pointer-events: none; }
+.c-salv i { width: .7em; height: .7em; border: .16em solid #8f95b8; border-top-color: transparent; border-radius: 50%; transform: rotate(-35deg); }
+.card.salv-on .c-salv { background: radial-gradient(circle at 35% 30%, #f6fff9, #5fd9b8 55%, #c99b32); border: .12em solid #fff7d6; box-shadow: 0 0 .7em #7ff0d0, 0 0 0 .14em #0f5a4c; animation: salv-beat 1.5s ease-in-out infinite; }
+.card.salv-on .c-salv i { border-color: #0b3b33; border-top-color: transparent; }
+.card.in-hand.salv-on { box-shadow: 0 0 0 .16em #7ff0d0, 0 0 1em #5fd9b8aa, 0 .3em .8em #000a; }
+.card.in-hand.salv-on.playable { box-shadow: 0 0 0 .18em #ffe27a, 0 0 0 .36em #5fd9b8, 0 0 1.3em #7ff0d0cc, 0 .3em .8em #000a; }
+.card.salv-wake { animation: salv-wake .7s ease-out; }
+@keyframes salv-beat { 50% { transform: scale(1.14); box-shadow: 0 0 1.1em #a8ffe6, 0 0 0 .14em #0f5a4c; } }
+@keyframes salv-wake { 30% { filter: brightness(1.5) saturate(1.2); translate: 0 -.5em; } }
+.salv-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px dashed #8f95b8; color: #c9cde6; background: #ffffff0d; }
+.salv-note.on { border: 1px solid #5fd9b8; color: #eafff6; background: #1c6b5b55; font-weight: 600; }
+.salv-note.on::before { content: "\2713  "; color: #7ff0d0; }
+@media (prefers-reduced-motion: reduce) { .card.salv-on .c-salv, .card.salv-wake { animation: none; } }

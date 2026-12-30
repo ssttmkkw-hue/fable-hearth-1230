@@ -34,6 +34,9 @@ const TABLE = {
   T07: ['Foam Fencer', 3, '2/2', 'Surge. Shell.'], T08: ['Sluice Gate', 4, 'S', 'Deal 2 damage to all enemy minions.'],
   T09: ['Moonpool Mason', 4, '3/4', 'Arrival: Give another friendly minion +1/+2.'], T10: ['Cathedral Ray', 5, '4/5', 'Guard. Last Light: Restore 4 health to your hero.'],
   T11: ['Deepwater Writ', 6, 'S', 'Deal 7 damage to an enemy minion. Draw one.'], T12: ['Monsoon Engine', 7, '5/7', 'Arrival: Gain 5 armor. Guard.'],
+  // round 9 (review of 2026-12-31 02:12): the three Salvage cards, not in the original brief
+  N25: ['Quay Scavenger', 3, '2/3', 'Salvage: Summon two Wicklings.'], K13: ['Cinder Net', 2, 'S', 'Deal 2 damage to an enemy minion. Salvage: Draw one.'],
+  T13: ['Breakwater Keeper', 4, '3/4', 'Guard. Salvage: Gain +2/+2.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -46,6 +49,7 @@ test('catalog matches the brief: names, costs, bodies, text, crews and keyword f
     if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text), `${id} ${k}`);
     eq(!!d.arrival, text.includes('Arrival:'), id + ' arrival');
     eq(!!d.lastLight, text.includes('Last Light:'), id + ' last light');
+    eq(!!d.salvage, text.includes('Salvage:'), id + ' salvage');
     assert.ok(ART_IDS.includes(id), id + ' has its own illustration');
   }
   eq(CARDS.WICK.generated, true); eq(`${CARDS.WICK.atk}/${CARDS.WICK.hp}`, '1/1'); eq(CARDS.WICK.text, '');
@@ -326,6 +330,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 50);
+  eq(seen.size, 53);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

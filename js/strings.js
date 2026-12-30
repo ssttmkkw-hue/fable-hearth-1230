@@ -86,7 +86,10 @@ export const T = {
   railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
   manaSpent: (n) => `−${n} mana`,
   fatiguePop: (n) => `Fatigue ${n}`,
-  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell' },
+  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready' },
+  salvageOn: 'Salvage is active: one of your minions died this turn, so this card gets its bonus.',
+  salvageOff: 'Salvage is not active: none of your minions has died this turn. The card still works without its bonus.',
+  salvageLabel: { on: 'Salvage active.', off: 'Salvage not active.' },
   tempPop: (n) => `+${n} this turn`,
   guardBlocks: 'Guard',
 
@@ -130,7 +133,7 @@ export const T = {
     value: 'Card draw, healing and minions that leave something behind. Outlast the other hand.',
     mixed: 'A bit of everything. Flexible, with no single plan to lean on.',
   },
-  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners' },
+  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards' },
   avgCost: (n) => `Average cost ${n.toFixed(1)}`,
   adviceText: {
     tooFew: () => 'Add at least 10 cards and advice will appear here.',
@@ -146,6 +149,9 @@ export const T = {
     shells: () => 'Shelled minions are the best place for permanent bonuses: the Shell protects the investment.',
     spill: (n) => `Kiln Spill deals 2 to every minion, yours included. A Last Light fires only when its minion is destroyed, so the Spill sets off your own ones that have 2 health or less left${n.small && n.small.length ? ` (${n.small.join(', ')})` : ''}. ${n.sturdy && n.sturdy.length ? `${n.sturdy.join(', ')} ${n.sturdy.length > 1 ? 'survive' : 'survives'} it at full health and must be damaged first.` : ''}`,
     spillSelf: () => 'Kiln Spill hits your own row too, and this list is full of small minions.',
+    salvageFew: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} off only after one of your minions has died in the same turn, and this list has few ways to arrange that (${n.n} card${n.n === 1 ? '' : 's'}). A Surge minion can attack a minion the turn it arrives; cheap minions and Wicklings are easy to trade away.`,
+    salvagePlan: (n) => `Salvage plan: trade a minion first, then play ${listAnd(n.names, 'or')}.${n.surge.length ? ` ${listAnd(n.surge)} can attack a minion the turn ${n.surge.length > 1 ? 'they arrive' : 'it arrives'}, so the trade and the Salvage card fit in one turn.` : ''}${n.room ? ' Keep two slots free for the Wicklings from Quay Scavenger.' : ''}`,
+    salvageAdd: () => 'This list trades small and Surge minions away most turns. Salvage cards pay you for that: play them after one of your minions has died this turn.',
     reach: () => 'Expensive finishers need time. Add Guards or healing to reach them.',
     sound: () => 'No obvious gaps. Play a few duels and adjust from what you see.',
   },
@@ -278,13 +284,15 @@ export const T = {
   copyOf: 'A copy of a starter. Starters themselves never change.',
 };
 
+/** "A", "A and B", "A, B and C". */
+function listAnd(a, word = 'and') { return a.length < 3 ? a.join(` ${word} `) : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`; }
 export const ADD_REASONS = {
   full: 'The deck already has 24 cards.',
   copies: 'You already have 2 copies. That is the limit.',
   crew: 'This card belongs to the other crew.',
   generated: 'Generated cards cannot be collected.',
 };
-export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light' };
+export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage' };
 
 const REASONS = {
   mana: 'Not enough mana.',
@@ -342,6 +350,7 @@ export function describe(ev, me, nameOf) {
     case 'mana': return `${who(ev.pl)} gain${ev.pl === me ? '' : 's'} ${ev.n} bonus mana this turn.`;
     case 'deaths': return `${ev.cards.map((c, i) => `${whose(ev.pls[i])} ${card(c)}`).join(', ')} destroyed.`.replace(/^./, (c) => c.toUpperCase());
     case 'trigger': return `Last Light: ${card(ev.card)}.`;
+    case 'salvage': return `Salvage: ${card(ev.card)} gets its bonus (${whose(ev.pl) === 'your' ? 'one of your minions' : 'an enemy minion'} died this turn).`;
     case 'endTurn': return `${who(ev.pl)} end${ev.pl === me ? '' : 's'} the turn.`;
     case 'over': return ev.winner === 'draw' ? 'The duel ends in a draw.' : `${who(ev.winner)} win${ev.winner === me ? '' : 's'} the duel.`;
     default: return null;

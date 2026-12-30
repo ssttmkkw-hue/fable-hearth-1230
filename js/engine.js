@@ -48,7 +48,7 @@ export function createMatch({ seed = 1, decks, first }) {
       keeper: d.keeper, deckName: d.name || '',
       hero: { id: 'h' + i, hp: HERO_HP, maxHp: HERO_HP, armor: 0 },
       deck: cards, hand: [], board: [],
-      maxMana: 0, mana: 0, bonus: 0, powerUsed: false, fatigue: 0, mulled: false,
+      maxMana: 0, mana: 0, bonus: 0, powerUsed: false, fatigue: 0, mulled: false, fallen: 0,
     });
   }
   s.first = first === 0 || first === 1 ? first : (rand(s) < 0.5 ? 0 : 1);
@@ -65,6 +65,8 @@ export function createMatch({ seed = 1, decks, first }) {
 export const other = (pl) => 1 - pl;
 export const atkOf = (m) => Math.max(0, m.atk + (m.temp || 0));
 export const availableMana = (p) => p.mana + p.bonus;
+/** Salvage: has one of this seat's minions died since the current turn began? */
+export const salvageReady = (s, pl) => s.active === pl && s.phase === 'main' && !!s.players[pl].fallen;
 
 export function findChar(s, id) {
   for (let pl = 0; pl < 2; pl++) {
@@ -228,6 +230,7 @@ function doOp(s, op, ctx) {
       case 'allMinions': return [...me.board, ...en.board].map((m) => m.iid);
       case 'allFriendly': return me.board.map((m) => m.iid);
       case 'otherFriendly': return me.board.filter((m) => m.iid !== ctx.src).map((m) => m.iid);
+      case 'self': return me.board.some((m) => m.iid === ctx.src) ? [ctx.src] : [];
       default: return [];
     }
   };
@@ -289,6 +292,8 @@ function sweep(s, q) {
   }
   if (!dead.length) return;
   for (const p of s.players) p.board = p.board.filter((m) => m.hp > 0);
+  // Salvage counts a seat's own losses this turn; a broken Shell is not a death and never gets here.
+  for (const d of dead) s.players[d.pl].fallen = (s.players[d.pl].fallen || 0) + 1;
   emit(s, { t: 'deaths', ids: dead.map((d) => d.m.iid), cards: dead.map((d) => d.m.id), pls: dead.map((d) => d.pl) });
   for (const { pl, m } of dead) {
     const ll = CARDS[m.id].lastLight;
@@ -334,6 +339,7 @@ function startTurn(s) {
   p.mana = p.maxMana;
   p.bonus = 0;
   p.powerUsed = false;
+  for (const q of s.players) q.fallen = 0;
   for (const m of p.board) { m.sleeping = false; m.attacked = false; }
   emit(s, { t: 'turn', pl: s.active, turn: s.turn });
   drawCard(s, s.active);
@@ -437,15 +443,21 @@ function resolve(s, a) {
       pay(p, def.cost);
       p.hand.splice(i, 1);
       const ctx = { pl, src: card.iid, target: a.target, card: card.id };
+      // Salvage is read before anything resolves: a death this card causes cannot switch on its own bonus.
+      const salvage = !!def.salvage && !!p.fallen;
       if (def.type === 'minion') {
         const slot = a.slot === undefined ? p.board.length : a.slot;
         p.board.splice(slot, 0, makeMinion(s, card.id, card.iid));
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target, salvage });
         if (def.arrival) runOps(s, def.arrival, ctx);
       } else {
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target, salvage });
         ctx.src = p.hero.id;
         runOps(s, def.spell, ctx);
+      }
+      if (salvage && s.phase !== 'over') {
+        emit(s, { t: 'salvage', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
+        runOps(s, def.salvage, { ...ctx, fx: 'salvage' });
       }
       return;
     }

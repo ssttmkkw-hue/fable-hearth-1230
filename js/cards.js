@@ -38,6 +38,8 @@ const common = [
   minion('N23', 'Lighthouse Walker', 7, 6, 6, 'Guard. Shell.', { kw: ['guard', 'shell'] }),
   // Iteration 7 balance: was 8/8 dealing 2 (see docs/progress.md for the measurements).
   minion('N24', 'Skyvault Roc', 8, 7, 7, 'Arrival: Deal 1 damage to all enemy minions.', { arrival: [D(1, 'allEnemyMinions')] }),
+  // Round 9: Salvage. `salvage` ops run after the card's own effect when a friendly minion died earlier this turn.
+  minion('N25', 'Quay Scavenger', 3, 2, 3, 'Salvage: Summon two Wicklings.', { salvage: [SUMMON(2)] }),
 ];
 
 const kiln = [
@@ -53,6 +55,7 @@ const kiln = [
   spell('K10', 'Redshift Gong', 4, 'Give all friendly minions +2 attack this turn. Draw one.', [{ op: 'tempAtk', who: 'allFriendly', n: 2 }, DRAW(1)]),
   minion('K11', 'Ash Sail Barge', 5, 5, 4, 'Last Light: Deal 2 damage to all enemy minions.', { lastLight: [D(2, 'allEnemyMinions')] }),
   spell('K12', 'Foundry Comet', 6, 'Deal 6 damage to an enemy character.', [D(6)], { target: 'enemyChar' }),
+  spell('K13', 'Cinder Net', 2, 'Deal 2 damage to an enemy minion. Salvage: Draw one.', [D(2)], { target: 'enemyMinion', salvage: [DRAW(1)] }),
 ];
 
 const tide = [
@@ -68,9 +71,10 @@ const tide = [
   minion('T10', 'Cathedral Ray', 5, 4, 5, 'Guard. Last Light: Restore 4 health to your hero.', { kw: ['guard'], lastLight: [{ op: 'heal', who: 'hero', n: 4 }] }),
   spell('T11', 'Deepwater Writ', 6, 'Deal 7 damage to an enemy minion. Draw one.', [D(7), DRAW(1)], { target: 'enemyMinion' }),
   minion('T12', 'Monsoon Engine', 7, 5, 7, 'Arrival: Gain 5 armor. Guard.', { kw: ['guard'], arrival: [{ op: 'armor', n: 5 }] }),
+  minion('T13', 'Breakwater Keeper', 4, 3, 4, 'Guard. Salvage: Gain +2/+2.', { kw: ['guard'], salvage: [{ op: 'buff', who: 'self', atk: 2, hp: 2 }] }),
 ];
 
-// Generated designs: never collectible, never count toward the 48.
+// Generated designs: never collectible, never count toward the collectible total.
 const generated = [
   minion('WICK', 'Wickling', 1, 1, 1, '', { generated: true }),
   spell('BELL', 'Reserve Bell', 0, 'Gain 1 mana this turn only.', [{ op: 'mana', n: 1 }], { generated: true }),
@@ -138,6 +142,19 @@ export const RECIPES = Object.freeze({
     blurb: 'Shells win fights that the numbers say you lose. Buff a shelled minion, make it a Guard with Glass Buoy and attack into anything.',
     cards: twice('N02 N04 N06 T04 T03 T07 N12 T09 N18 T08 N19 N23'),
   },
+  // Round 9: the two Salvage lists.
+  'recipe-iva-ash': {
+    id: 'recipe-iva-ash', keeper: 'iva', name: 'Ash Exchange', style: 'Kiln salvage',
+    blurb: 'Spend a small minion first, then play the Salvage card: Quay Scavenger brings two Wicklings, Cinder Net draws. Ring Chime Captain or the Gong on what is left. Trade badly and the row empties.',
+    // The review's first list ran Kiln Spill and Spark Tongs where Tin Parade and Bellows Moth are now:
+    // it won 29% against the six earlier lists, this one 54% (docs/progress.md, round 9).
+    cards: twice('K01 N09 N12 N16 N25 K03 K06 K07 K05 K10 K11 K13'),
+  },
+  'recipe-oru-wreck': {
+    id: 'recipe-oru-wreck', keeper: 'oru', name: 'Wrecklight Watch', style: 'Tide salvage',
+    blurb: 'Trade a Finch or a Gull, then land Breakwater Keeper as a 5/6 Guard or refill with Quay Scavenger. Highwind Muster turns the survivors into the finish. Needs minions to trade: slow against a board it cannot reach.',
+    cards: twice('N02 N06 N09 N12 N16 N25 N22 T03 T07 T08 T11 T13'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -147,4 +164,5 @@ export const KEYWORDS = Object.freeze({
   shell: { name: 'Shell', text: 'Prevents the next damage this minion would take, then breaks.' },
   arrival: { name: 'Arrival', text: 'Happens once when you play this card from your hand.' },
   lastLight: { name: 'Last Light', text: 'Happens once when this minion is destroyed.' },
+  salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
 });

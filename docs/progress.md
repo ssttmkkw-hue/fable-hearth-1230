@@ -574,3 +574,81 @@ Source: `docs/评审-20261231-0212.md`, "Round 8 — Tactile Interaction, Partic
 ### Next concrete task
 
 Round 9 prompt in `docs/评审-20261231-0212.md`: the Salvage keyword in the engine, three new collectible cards with illustrations, two recipes (Kiln "Ash Exchange", Tide "Wrecklight Watch"), a visible Salvage cue built on `js/particles.js`, the search-state identity and lethal pruning in `js/ai.js`, deck advice for the new condition, and a measured matrix for the new lists.
+
+---
+
+## Round 9 of 17 · Review prompt "Round 9" (Salvage, death synergies and two new archetypes) · 2026-12-31
+
+Source: `docs/评审-20261231-0212.md`, "Round 9 — Salvage, Death Synergies and Two New Archetypes". **That prompt is complete, with one deliberate change to a decklist (below); the same review's Round 10 prompt (Slipstream, spell combinations, smarter deck building) is next.** Round 17 is the last round.
+
+### Completed
+
+- **Salvage in the engine** (`js/engine.js`): each player has a turn-scoped counter `fallen`, raised in the one place minions are removed (`sweep`) and cleared for both seats in `startTurn`. A card's `salvage` op list runs after its own effect when the counter was already above zero **before** the card was played, so a card cannot switch on its own bonus. The play event carries `salvage: true/false` and a `salvage` event is emitted only when the bonus happens. New selector `self` for an op that affects the minion just played. `salvageReady(state, seat)` is the query the table uses. No card ID appears in the engine. States saved or built without the field behave as "not active".
+- **Three collectible cards** (`js/cards.js`), 51 designs plus the two generated ones:
+  - N25 Quay Scavenger, common, 3 mana 2/3. Salvage: Summon two Wicklings.
+  - K13 Cinder Net, Kiln, 2 mana spell. Deal 2 damage to an enemy minion. Salvage: Draw one.
+  - T13 Breakwater Keeper, Tide, 4 mana 3/4 Guard. Salvage: Gain +2/+2.
+  Each has its own SVG scene in `js/art.js` (a salvage boat craning up a lantern; a copper mesh round a coal; a guardian fitting a plate to a cracked shield).
+- **Two recipes** (`RECIPES`): Kiln "Ash Exchange" and Tide "Wrecklight Watch", eight ready-made lists in all. Playable, selectable as the opponent, copy and edit, selection persists, like the other recipes.
+- **Ash Exchange differs from the review's list by two cards.** As printed (with Kiln Spill and Spark Tongs) it won 28.8% of 240 games against the six earlier lists; the Spill kept clearing its own Wicklings and one-health minions. Measured variants, 40 games against each of the six, standard level:
+
+  | Ash Exchange variant | Win % | Rush | Watch | Quick | Forge | Ledger | Glass |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | Review's list | 28.8 | 30 | 8 | 33 | 13 | 45 | 45 |
+  | Kiln Spill → Bellows Moth | 30.8 | 18 | 18 | 33 | 30 | 48 | 40 |
+  | Kiln Spill → Embercoil Lynx | 41.3 | 20 | 38 | 43 | 33 | 50 | 65 |
+  | Kiln Spill → Tin Parade | 43.3 | 33 | 28 | 60 | 28 | 55 | 58 |
+  | Kiln Spill → Tin Parade, Parcel Gull → Brasswing Finch | 48.8 | 50 | 25 | 60 | 38 | 55 | 65 |
+  | **Kiln Spill → Tin Parade, Spark Tongs → Bellows Moth (shipped)** | 53.8 | 38 | 38 | 68 | 40 | 65 | 75 |
+
+  Shipped list: `K01 N09 N12 N16 N25 K03 K06 K07 K05 K10 K11 K13`, two of each. No card statistics were changed. Wrecklight Watch is the review's list unchanged (52.5% on the same test; two variants tried, neither clearly better).
+- **Seeing it** (`js/ui.js`, `css/style.css`, `js/dom.js`, `js/strings.js`):
+  - Salvage cards in hand carry a round marker in the top right corner: dark with a dashed edge while off; sea-glass and brass, glowing and pulsing, with a teal ring round the card, while on. The card's accessible label ends "Salvage active." or "Salvage not active.".
+  - When the first friendly minion of your turn dies and you hold a Salvage card, fragments gather on those cards and "Salvage ready" pops above them.
+  - Card inspection (sheet, hand picker, desktop rail) has a line: "Salvage is active: one of your minions died this turn, so this card gets its bonus." or the not-active wording, which also says the card still works.
+  - When the bonus happens: twelve particles in the card's family converge on the minion (or on the turn ribbon for a spell), a ripple, a "Salvage" tag, the trigger sound, then the ordinary summon, buff or draw. The ledger gets "Salvage: Quay Scavenger gets its bonus (one of your minions died this turn)." Nothing is shown when the bonus does not happen. With reduced motion there are no particles; the marker, the tag, a toast and the ledger line remain.
+  - Glossary entry, bold keyword in rules text, "salvage" in collection search and a Salvage chip in the keyword filter, How to play lists six keywords.
+- **Opponent** (`js/ai.js`): the search-state key includes whether Salvage is on; the lethal bound and its pruning read `salvage` ops as well. Budgets unchanged. No evaluation term was added: the existing search finds trade-then-play because the resulting board scores higher.
+- **Deck advice** (`js/insight.js`): roles `salvage` and `trader` (a minion with Surge or costing 2 or less). A list with Salvage cards and fewer than about seven traders or summoners gets "… pay off only after one of your minions has died in the same turn, and this list has few ways to arrange that" with suggestions; with enough, a "Salvage plan" note names the list's own Surge minions and, with Quay Scavenger, reminds to keep two slots free. A Surge-heavy list without Salvage cards is pointed at them.
+- **Simulation harness** (`tests/sim-archetypes.mjs`): the hard-coded six is gone. The first six lists keep their original seed cells; every cell involving a later list gets a block numbered by a triangular index that does not move when lists are added. `only=6` as a fifth argument runs the first six alone. Checked: the six-list table at 20 games per cell is identical before and after this round (63 / 34 / 52 / 63 / 43 / 45), and `sim.mjs 200` is identical to the previous commit (101 to 99, 36 fatigue).
+
+### Tests run and observed results
+
+- `npm test`: **171 passed, 0 failed** (was 148). New file `tests/salvage.test.mjs`, 23 tests: combat death, damage death and a Wickling's death switch it on; an enemy death alone and a broken Shell do not; several deaths give one bonus; it stays on for later cards that turn; it is off again next turn for both seats; Cinder Net needs an enemy minion before payment, cannot hit the keeper, resolves damage and Last Lights before its draw; a card whose own effect causes a friendly death gets no bonus but the next card does; simultaneous deaths and chained Last Lights; board overflow, a burned draw, fatigue ending the duel, nothing after the end; illegal actions leave the state byte for byte; clone and the hidden-information view keep the field; ledger wording. Opponent: Standard and Expert each trade the Finch before playing Quay Scavenger and land Breakwater Keeper as a 5/6 after the trade; Standard casts Cinder Net after the Surge trade so it draws; Casual stays legal and makes the same choice whatever the hidden hand holds. Recipes legal with the stated cards; advice wording. Updated counts in `cards`, `decks`, `engine` and `depth` tests.
+- `node tests/sim.mjs 200`: 200 finished, 164 damage, 36 fatigue, 0 failures. `node tests/sim-custom.mjs 100`: 100 finished, all 51 designs played, 0 failures.
+- `node tests/sim-archetypes.mjs 60` (36 cells, 2,160 games, standard level, final lists): **0 illegal actions, crashes or stalls**. Median 25.3 turns across cells, first seat wins 55.1%, fatigue ends 9.1%. Row list in seat 0, win % (m = mirror, first seat's share):
+
+  | | Rush | Watch | Quick | Forge | Ledger | Glass | Ash | Wreck | Overall |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Festival Rush | m48 | 50 | 75 | 57 | 65 | 50 | 50 | 65 | 58.8 |
+  | Long Watch | 50 | m62 | 60 | 7 | 37 | 37 | 52 | 47 | 41.2 |
+  | Quick Hands | 25 | 40 | m58 | 60 | 50 | 83 | 15 | 53 | 46.7 |
+  | Slow Forge | 43 | 93 | 40 | m60 | 40 | 87 | 60 | 65 | 61.2 |
+  | Deep Ledger | 35 | 63 | 50 | 60 | m92 | 35 | 40 | 27 | 44.3 |
+  | Glass Tide | 50 | 63 | 17 | 13 | 65 | m47 | 32 | 45 | 40.7 |
+  | Ash Exchange | 50 | 48 | 85 | 40 | 60 | 68 | m68 | 57 | 58.3 |
+  | Wrecklight Watch | 35 | 53 | 47 | 35 | 73 | 55 | 43 | m57 | 48.8 |
+
+  The focused comparison the review asked for: Wrecklight Watch wins 35% against Slow Forge and 47% against Quick Hands, where Glass Tide wins 13% and 17%. Median turns for the new lists run from 17 (Ash against Rush) to 30 (Wrecklight mirror).
+- How often the bonus was live when the card was played (240 games per list, the list in seat 0): Quay Scavenger 239 of 311 (Ash) and 234 of 385 (Wrecklight), Cinder Net 129 of 293, Breakwater Keeper 194 of 367.
+- **New `tests/salvage-browser.mjs`**, headless Chrome, **0 problems at 390×844, 1440×900 and 320×568**, each with a normal and a reduced-motion pass: marker present only on Salvage cards, hollow then lit, labels, inspection lines, "Salvage ready", activation tag and particle family, ledger line, Cinder Net replacing itself, marker hollow again next turn, no cue on an inactive play, effects cleaned up; six recipe cards, no sideways scroll, 38 tiles for Oru, distinct art, advice naming the plan, keyword filter and search, full card text not clipped.
+- Browser regressions, **0 problems**: `decks-browser` at 390×844, 1440×900 and 320×568; `table-browser` at 390×844 and 1440×900; `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `presentation-browser` and `browser` (a full match per starter through the UI) at 390×844. Expectations updated for the new totals (38 tiles per keeper, 13 crew cards, six recipes, nine opponent choices, eight help glossary lines, Breakwater Keeper in the Guard search). Two things happened on the way and are not defects in the game: `presentation-browser` missed its frame-timing bar once while a simulation and another Chrome were running on the same host (95th percentile 50 ms at load 12) and passed when run alone; and three suites started while another Chrome was open failed to launch at all (`pthread_create: Resource temporarily unavailable`) and passed when run one at a time. `salvage-browser` at 390×844 and `npm test` were run again on the final files.
+- Looked at by eye: hand marker off and on, the inspection sheet, the two new common and Tide cards in the collection and the full Breakwater Keeper card at 390×844 and 320×568, the table at 1440×900.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated; touch is emulated.
+- Ash Exchange beats Quick Hands 85% and Quick Hands beats Glass Tide 83%; Slow Forge still beats Long Watch 93%; the Deep Ledger mirror is still 92% for the first seat. No statistics were changed this round and none of these was addressed.
+- The bot plays a Salvage card without its bonus about four times in ten. Some of that is right (a 2/3 on turn three), some is the search not valuing the wait. No evaluation term for "hold it" was added.
+- The review noted the dedicated lethal search finds no line for the `short-fuse` challenge (the beam search still solves it). Not looked at this round.
+- No challenge teaches Salvage yet, and the first-game tips do not mention it.
+- "Salvage ready" pops over the lower left of the hand and can sit on the keeper portrait for a moment on narrow screens.
+- Not run this round: 844×390 and 768×1024.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/salvage-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]` and `node tests/sim-archetypes.mjs 60` (about a minute).
+
+### Next concrete task
+
+Round 10 prompt in `docs/评审-20261231-0212.md`: the Slipstream keyword (bonus if you played another spell earlier this turn), three more cards, two spell-focused recipes (Kiln "Bellstorm", Tide "Rainwake Choir"), combination cues, combo-aware deck advice and a measured ten-list matrix. A Salvage challenge and a look at the `short-fuse` lethal search fit there if time allows.

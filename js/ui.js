@@ -913,6 +913,12 @@ async function burnCard(ev) {
   c.remove();
 }
 
+/** For a Salvage card in hand: one line saying whether the bonus would happen if it were played now. */
+function salvageNote(def) {
+  if (!def.salvage || !G.view) return '';
+  const on = E.salvageReady(G.view, G.human);
+  return `<p class="salv-note ${on ? 'on' : 'off'}">${on ? T.salvageOn : T.salvageOff}</p>`;
+}
 /** A keyword taking effect is named where it happens, so the rule is read off the board. */
 function kwPop(id, key, at = null, delay = 0) { pop(id, T.kwPop[key], 'kw kw-' + key, delay, at); }
 /** Guards step forward: shown when an attack is refused because of them, and when one takes a blow. */
@@ -1110,7 +1116,34 @@ async function animate(ev) {
       await sleep(270);
       show(ev.snap);
       for (const m of marks.values()) if (!m.el.isConnected) $('fx').append(m.el);
+      // the first loss of my own turn switches Salvage on: the cards in hand that use it say so
+      const own = ev.pls.filter((pl) => pl === me).length;
+      if (own && ev.snap.active === me && ev.snap.phase === 'main' && ev.snap.players[me].fallen === own) {
+        const ready = ev.snap.players[me].hand.filter((c) => CARDS[c.id].salvage).map((c) => handEl(c.iid)).filter(Boolean);
+        ready.forEach((el, i) => {
+          const pt = center(el);
+          P.emit(pt, crewOfEl(el), { mode: 'in', count: 7, spread: 46, ms: 340 });
+          pulse(el, 'salv-wake', 700);
+          if (!i) pop(null, T.kwPop.salvageReady, 'kw kw-salvage', 0, { x: pt.x, y: pt.y - el.offsetHeight * 0.55 });
+        });
+        if (ready.length) SND.cue('trigger');
+      }
       await sleep(160);
+      break;
+    }
+    case 'salvage': {
+      // fragments gather on the card that earned its bonus; the summon, buff or draw follows as its own event
+      show(ev.snap);
+      const def = CARDS[ev.card];
+      const crew = def.crew === 'common' ? 'common' : def.crew;
+      const at = (ev.minion && posOf(ev.src)) || center($('ribbon'));
+      P.emit(at, crew, { mode: 'in', count: 12, spread: 78, ms: 380 });
+      P.ripple(at, crew, { ms: 420 });
+      if (ev.minion) flash(ev.src, 'calls', 460);
+      kwPop(null, 'salvage', at);
+      if (!ev.minion || reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(360);
       break;
     }
     case 'trigger': {
@@ -1281,9 +1314,20 @@ function render() {
     el.classList.add('in-hand');
     el.dataset.iid = c.iid;
     el.setAttribute('aria-label', cardLabel(def));
+    // Salvage cards carry a marker that is hollow until one of your minions has died this turn
+    if (def.salvage) el.append(h('span', 'c-salv', '<i></i>'));
     return el;
   }, (el, c) => {
     const ok = canAct && E.playInfo(v, me, c.iid).ok;
+    const def = CARDS[c.id];
+    if (def.salvage) {
+      const on = E.salvageReady(v, me);
+      if (el.classList.contains('salv-on') !== on || !el.dataset.salv) {
+        el.classList.toggle('salv-on', on);
+        el.dataset.salv = on ? 'on' : 'off';
+        el.setAttribute('aria-label', `${cardLabel(def)} ${on ? T.salvageLabel.on : T.salvageLabel.off}`);
+      }
+    }
     el.classList.toggle('playable', ok);
     el.classList.toggle('chosen', !!sel && sel.card === c.iid);
     el.classList.toggle('lifted', !!drag && drag.id === c.iid && drag.mode !== 'aim');
@@ -1835,9 +1879,9 @@ function railShow(el) {
     const c = v.players[G.human].hand.find((x) => x.iid === el.dataset.iid);
     if (!c) return;
     const def = CARDS[c.id], info = G.busy ? { ok: false, reason: 'notYourTurn' } : E.playInfo(G.state, G.human, c.iid);
-    sig = `${c.iid}:${info.ok}:${info.reason}`;
+    sig = `${c.iid}:${info.ok}:${info.reason}:${def.salvage ? E.salvageReady(v, G.human) : ''}`;
     card = makeCard(def);
-    html = `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell} · in hand</p><ul class="gloss">${glossary(def)}</ul>${info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`}`;
+    html = `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell} · in hand</p><ul class="gloss">${glossary(def)}</ul>${salvageNote(def)}${info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`}`;
   }
   if (box.dataset.key === sig) return;
   box.dataset.key = sig;
@@ -1868,6 +1912,12 @@ function openPicker(focusIid) {
     play.onclick = () => { closeSheet(); beginPlay(c.iid); };
     item.append(b, play);
     if (!info.ok) { const why = h('small', 'pk-why'); why.textContent = reasonText(info.reason); item.append(why); }
+    if (def.salvage) {
+      const on = E.salvageReady(G.view, G.human);
+      b.classList.toggle('salv-on', on);
+      b.append(h('span', 'c-salv', '<i></i>'));
+      b.setAttribute('aria-label', `${cardLabel(def)} ${on ? T.salvageLabel.on : T.salvageLabel.off} Details.`);
+    }
     strip.append(item);
     if (c.iid === focusIid) { focusItem = item; (info.ok ? play : b).dataset.focus = ''; }
   }
@@ -1886,7 +1936,7 @@ function inspectCard(iid, back) {
   const big = makeCard(def);
   big.classList.add('full', 'big');
   n.append(big);
-  const side = h('div', 'i-side', `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell}${def.generated ? ' · ' + T.generated : ''}</p><ul class="gloss">${glossary(def)}</ul>`
+  const side = h('div', 'i-side', `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell}${def.generated ? ' · ' + T.generated : ''}</p><ul class="gloss">${glossary(def)}</ul>${salvageNote(def)}`
     + (info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`)
     + `<div class="btn-row"><button class="btn" data-close ${info.ok ? '' : 'data-focus'}>${back ? T.back : T.close}</button><button class="btn primary" data-play ${info.ok ? 'data-focus' : 'disabled'}>${T.playCard} · ${def.cost}</button></div>`);
   n.append(side);

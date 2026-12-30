@@ -287,7 +287,8 @@ const snapshot = (s, pl) => ({ hand: new Set(s.players[pl].hand.map((c) => c.iid
 function stateKey(s, pl, root) {
   const p = s.players[pl], o = s.players[other(pl)];
   const mk = (m) => `${m.id}.${m.atk}.${m.temp}.${m.hp}.${m.maxHp}.${+m.guard}${+m.shell}${+m.sleeping}${+m.attacked}`;
-  return [p.hero.hp, p.hero.armor, p.mana, p.bonus, +p.powerUsed, p.fatigue, p.deck.length, o.hero.hp, o.hero.armor,
+  // `fallen` is the Salvage condition: the same board and hand are a different position once it is on
+  return [p.hero.hp, p.hero.armor, p.mana, p.bonus, +p.powerUsed, +!!p.fallen, p.fatigue, p.deck.length, o.hero.hp, o.hero.armor,
     p.hand.map((c) => (root.hand.has(c.iid) ? c.id : '?')).sort().join(),
     p.board.map(mk).sort().join(), o.board.map(mk).join()].join('|');
 }
@@ -325,7 +326,8 @@ function reach(s, pl, root) {
   for (const c of p.hand) {
     if (!root.hand.has(c.iid)) continue;
     const def = CARDS[c.id];
-    for (const op of [...(def.spell || []), ...(def.arrival || [])]) {
+    for (const op of [...(def.spell || []), ...(def.arrival || []), ...(def.salvage || [])]) {
+      if (op.who === 'self') continue; // lands resting: adds nothing this turn
       if (op.op === 'damage' && (op.who === 'enemyHero' || (op.who === 'target' && def.target === 'enemyChar'))) dmg += op.n;
       else if (op.op === 'tempAtk' || op.op === 'buff') {
         const n = op.n || op.atk || 0;
@@ -339,7 +341,7 @@ function reach(s, pl, root) {
 const lethalUseful = (s, pl, a) => {
   if (a.type !== 'play') return true;
   const def = CARDS[s.players[pl].hand.find((c) => c.iid === a.card).id];
-  if (def.type === 'spell') return !def.spell.every((op) => op.op === 'heal' || op.op === 'armor' || op.op === 'draw' || op.op === 'summon' || op.op === 'grant');
+  if (def.type === 'spell') return ![...def.spell, ...(def.salvage || [])].every((op) => op.op === 'heal' || op.op === 'armor' || op.op === 'draw' || op.op === 'summon' || op.op === 'grant');
   return !!def.arrival || def.kw.includes('surge');
 };
 

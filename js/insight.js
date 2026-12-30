@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -14,6 +14,9 @@ export function rolesOf(def) {
   if (def.kw.includes('surge')) r.add('surge');
   if (def.kw.includes('shell')) r.add('shell');
   if (def.lastLight) r.add('lastLight');
+  if (def.salvage) r.add('salvage');
+  // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
+  if (def.type === 'minion' && (def.kw.includes('surge') || def.cost <= 2)) r.add('trader');
   if (dmg.some((o) => o.who === 'allEnemyMinions' || o.who === 'allMinions')) r.add('sweep');
   // a spell or Arrival that can pick off a minion of the player's choosing
   if (def.target && (def.target === 'enemyMinion' || def.target === 'enemyChar') && dmg.some((o) => o.who === 'target')) r.add('removal');
@@ -25,7 +28,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -86,6 +89,17 @@ export function analyze(deck, size = 24) {
     note('good', 'spill', { small: mine.filter((id) => CARDS[id].hp <= 2).map((id) => CARDS[id].name), sturdy: mine.filter((id) => CARDS[id].hp > 2).map((id) => CARDS[id].name) });
   }
   if (crew === 'kiln' && has('K08') && c('early') + c('wide') >= 10) note('warn', 'spillSelf');
+  // --- Salvage: the bonus needs a friendly death earlier in the same turn ---
+  const names = (ids) => ids.map((id) => CARDS[id].name);
+  const mine = Object.keys(deck.cards).filter((id) => has(id) && CARDS[id] && !CARDS[id].generated).sort();
+  const payoffs = mine.filter((id) => CARDS[id].salvage);
+  if (payoffs.length) {
+    // summoners that are not themselves waiting on Salvage also supply bodies to trade
+    const makers = mine.filter((id) => !CARDS[id].salvage && !rolesOf(CARDS[id]).has('trader') && rolesOf(CARDS[id]).has('wide')).reduce((n, id) => n + has(id), 0);
+    const enablers = counts.trader + makers;
+    if (enablers * k < 7) note('tip', 'salvageFew', { n: enablers, names: names(payoffs), cards: want(['N02', 'N12', crew === 'kiln' ? 'K06' : 'T07', 'N09']) });
+    else note('good', 'salvagePlan', { names: names(payoffs), surge: names(mine.filter((id) => CARDS[id].kw.includes('surge'))), room: payoffs.includes('N25') });
+  } else if (c('surge') >= 4 && c('trader') >= 9) note('tip', 'salvageAdd', { cards: want(['N25', crew === 'kiln' ? 'K13' : 'T13']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
   return out;
