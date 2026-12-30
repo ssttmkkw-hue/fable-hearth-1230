@@ -58,3 +58,61 @@
 ### Next concrete task (round 2)
 
 Build deck ownership: storage module for `windharbor.decks.v1` with validation and corrupt/blocked-write recovery, the deck shelf and editor (filters, search, histogram, copy limits, draft badge), the Play matchup sheet with opponent choice and mirror matches, and launching a match from a custom deck. Add one focused rule test per card (the definitions exist; N06–N24, K02, K05, K08, K10, K11 and T01–T12 outside the starters have only the generic resolve test so far).
+
+---
+
+## Round 2 of 5 · Collection and ownership of decks · 2026-12-30
+
+### Completed
+
+- **Deck model and storage** (`js/decks.js`, no DOM, storage injected): legality (exactly 24, at most 2 per ID, commons plus own crew, no generated cards), add/remove with reason codes, histogram in buckets 0–7+, minion/spell totals, keeper-change impact list, name cleaning, collection search and filters. Library saved as versioned JSON under `windharbor.decks.v1` (`{version, decks:[{id, name, keeper, cards:{ID:count}}], selection:{deck, opponent}}`); settings separately under `windharbor.settings.v1` (`{muted}`).
+- **Recovery**: presets are rebuilt from card data on every load and are never read from or written to disk. Unreadable JSON restores the presets, keeps the raw text under `windharbor.decks.v1.unreadable` and warns once. Damaged decks are repaired (unknown IDs, other-crew cards and bad counts dropped, counts clamped to 2, lists over 24 trimmed from the expensive end, duplicate or reserved IDs reassigned) and recoverable drafts are kept. A stale or illegal selection falls back to a starter. If reads or writes throw, the session continues in memory and a notice says changes will not persist. The round 1 keeper choice migrates to the matching starter.
+- **Home**: harbor scene with lighthouse, the selected keeper and deck (portrait, mini curve, blurb, power) facing the opponent, and prominent **Play** and **Decks**. Play opens the matchup sheet: your deck with Change Deck, opponent list (Automatic = opposing crew starter, or any legal deck including an explicit mirror, labelled), the first-player explanation and Start. A duel from a fresh load is two taps (Play, Start duel). The last valid selection is remembered.
+- **Deck shelf**: both starters and saved lists with curve, totals, Starter / Draft n/24 / Selected badges, and Play, Edit (Edit a copy for starters), Duplicate, Rename and Delete with confirmation. New Deck asks for a keeper first and explains the crew restriction.
+- **Editor**: two-column card grid on phones (auto-fill on wider screens, persistent 350 px deck column from 900 px), sticky search and filter bar, bottom drawer labelled with deck count and curve. Search covers name, keyword and rules text; filters combine mana buckets, crew, type and keyword (OR inside a group, AND across groups) with removable active chips, result count, Clear all and a zero-results state that says when the match is hidden in the other crew. The other crew can be browsed through the crew filter but is locked with a reason. Tiles show copy pips and a 46×44 quick +; tapping a card opens inspection with explicit Add and Remove, copies and the disabled reason. Deck rows combine duplicates with −/+. Live count, histogram, minion/spell totals, Draft/Ready/Unsaved badges, remaining-count or error text, Save / Save draft, Play this deck (disabled until legal), Change keeper (lists the cards it would remove and removes them only on confirmation), rename, and a discard confirmation for dirty edits. Scroll position and filters survive inspection and the drawer.
+- **Match launch**: decks are validated again in `startMatch`; the result sheet gained **Edit Deck**. Deck names are escaped wherever they reach markup.
+- **Refactor**: shared DOM helpers, card rendering, sheets and toasts moved to `js/dom.js`; collection screens live in `js/deckui.js`; `js/ui.js` keeps the battle.
+- **All 48 definitions verified** one by one (they were written in round 1). No card data changed this round.
+
+### Tests run and observed results
+
+- `npm test`: **88 passed, 0 failed** (25 engine tests from round 1, 50 in `tests/cards.test.mjs`, 13 in `tests/decks.test.mjs`).
+  - Cards: every ID's name, cost, body, text, crew and keyword flags compared against the brief's table, plus one behaviour test per design (targets accepted and refused without mutation, no-target cases, overflow, expiry of temporary attack, Last Lights, Shell, Surge, Guard).
+  - Decks: both starter curves and counts (Festival Rush 0/6/6/6/4/0/2/0, 18 minions, 6 spells; Long Watch 0/2/8/4/4/2/2/2, 18 minions, 6 spells), third copy, 25th card, crew and generated cards, every validation code, keeper-change list, names, filters, first run, save/edit/rename/duplicate/delete/selection across reloads, preset immutability, six kinds of corrupt text, repaired decks, blocked writes and reads, mute preference and migration.
+- `node tests/sim.mjs 100` (starters): 100 finished, 0 illegal, 0 stalls, Iva 6, Oru 94, median 22 turns. Unchanged from round 1, as expected (no rule, card or bot change).
+- `node tests/sim-custom.mjs 200` (new: random legal 24-card decks, all four keeper pairings): 200 finished, **0 illegal actions, 0 stalls**, all 48 designs were played at least once, wins Iva 99 / Oru 101, median 24 turns, 191 by damage and 9 by fatigue.
+- `tests/decks-browser.mjs` (new; headless Chrome through puppeteer-core, real pointer clicks that fail if another element covers the target): **0 problems at 320×568, 390×844, 844×390, 768×1024 and 1440×900**, and once more at a nested URL (`/repo/`). No page errors, console errors or external requests. One run covers: clean first run, shelf, New Deck keeper pick, 36 eligible tiles, search, combined filters, zero state, clearing filters, locked crew reason, inspect Add/Remove with scroll and filters preserved, third copy refused in both places, saving a 2-card draft, Draft badge, draft refused at Play with the remaining count, filling to 24 with quick adds, 25th card refused, deck rows −/+, totals and histogram, Escape closing the drawer, renaming to `<img src=x onerror=…>` (stored and shown as text, nothing executed), reload restoring the deck, starting a mirror match with the custom list (the match's 24 cards equal the saved list), leaving, reload restoring deck and opponent selection, duplicating, editing a starter as an unsaved copy, dirty-discard confirmation, keeper change listing 13 Kiln cards then cancel and confirm, delete with confirmation and fallback selection after reload, preset integrity, repaired storage, corrupt storage with notice and an immediate playable match, and blocked `setItem` with notice and a playable session-only deck.
+  - Measured tile sizes: card 145 px wide with 11.6 px rules text at 320 px (two columns), 180 px / 14.4 px at 390 px (two columns), five columns at 844×390 and 1440×900, four at 768×1024.
+- `tests/browser.mjs` (round 1 battle regression, updated for the new home flow): **0 problems at the same five viewports**; each plays a full match per starter through the UI, reviews the ledger, rematches, concedes and returns home.
+- Screenshots reviewed by eye: home, matchup, shelf, editor, filters, inspection, deck drawer, keeper change, storage notices and the result sheet at 320×568 and 390×844; editor and deck list at 844×390 and 1440×900.
+
+### Defects found and fixed during self-test
+
+- The histogram bars reused the class names `bar` and `zero`, which also style the screen header and the empty-results box, so curves rendered as stray boxes. Renamed.
+- With the filter panel open at 320×568 the sticky bar covered most of the grid. The panel now scrolls with the page on short screens.
+- At 320 px: opponent names wrapped letter by letter beside the Mirror badge, the drawer totals were squeezed into a narrow column, and the editor header clipped its badges. All three reflowed.
+- Toasts sat in the middle of the editor (they were positioned for the battle hand). They now appear under the header outside battle.
+- Deleting the selected deck fell back to Iva's starter regardless of keeper; it now falls back to the same keeper's starter.
+
+### Balance notes
+
+- No balance change. New evidence for round 4: with random legal decks the same bot is even between keepers (99 to 101 over 200 games), so the 94% Oru result is specific to the two starter lists under this shallow bot, not to the keepers or powers.
+
+### Known issues and limits
+
+- **Mute**: the preference is stored, validated and restored (unit tested), but there is no toggle on screen because there is no audio until round 4.
+- Reloading or closing the tab with unsaved editor changes loses them without a prompt; only the in-app Back asks.
+- The editor was driven with emulated pointer and keyboard events in headless Chrome, not on a physical phone. All controls are native buttons and inputs, but a full keyboard-only pass of the editor was not run.
+- In short landscape (844×390) the open deck drawer shows about three rows at a time above its buttons; it scrolls, but it is tight.
+- Up to 40 saved decks; the opponent list and shelf are plain scrolling lists with no search.
+- Card art is still the shared round 1 silhouette set (unique art is round 4). Hand picker, drag, aiming tether and wider keyboard support in battle are round 3.
+- Earlier limits still apply: bot is the round 1 baseline; starter balance under that bot is skewed to Oru.
+
+### How to run
+
+- As before. Additional commands: `node tests/sim-custom.mjs 200`, and `NODE_PATH=<dir with puppeteer-core>/node_modules node tests/decks-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`.
+- Diagnostics: `__wh.lib` exposes the deck library (`saved`, `selection`, `persistent`, `warning`).
+
+### Next concrete task (round 3)
+
+Responsive table and interaction: the expanded hand picker for crowded hands (the 26–40 px slivers at 7+ cards), pointer drag with capture and a curved aiming tether, ghost slot while placing, keyboard selection with Enter/Escape across hand, board and targets, desktop side rails (collapsible ledger, phase and deck counts, inspection panel), the final card frame system and keeper portraits, then crowded-board screenshots at all five sizes with touch-cancel and keyboard-only tests.

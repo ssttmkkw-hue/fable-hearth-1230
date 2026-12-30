@@ -98,9 +98,14 @@ for (const keeper of ['iva', 'oru']) {
   await page.goto(`${base}?speed=8&seed=${keeper === 'iva' ? 21 : 34}`, { waitUntil: 'load' });
   await page.evaluate(() => { try { localStorage.clear(); } catch {} });
   await noScroll('home');
-  await page.click(`.keeper-card.crew-${keeper === 'iva' ? 'kiln' : 'tide'}`);
-  await shot(keeper + '-home');
+  // two taps from home with the default deck: Play, Start. Here we also switch starter through Change Deck.
   await page.click('#btn-play');
+  await page.waitForSelector('.matchup');
+  await page.click('[data-a="change"]');
+  await page.click(`[data-deck="preset-${keeper}"]`);
+  await page.waitForSelector('.matchup');
+  await shot(keeper + '-matchup');
+  await page.click('[data-a="start"]');
   await page.waitForSelector('.mull');
   await wait(150);
   await shot(keeper + '-mulligan');
@@ -136,12 +141,14 @@ for (const keeper of ['iva', 'oru']) {
   check(r2.title === 'Defeat' && r2.reason === 'concede', 'concede should be a defeat: ' + JSON.stringify(r2));
   await page.click('[data-a="home"]');
   check(await page.$eval('#battle', (b) => b.hidden), 'home navigation');
-  check(await page.$eval(`.keeper-card.crew-${keeper === 'iva' ? 'kiln' : 'tide'}`, (b) => b.getAttribute('aria-checked')) === 'true', 'keeper remembered');
+  check(await page.evaluate(() => window.__wh.lib.selection.deck) === 'preset-' + keeper, 'deck remembered');
+  check((await page.$eval('.duel-side.mine', (b) => b.textContent)).includes(keeper === 'iva' ? 'Festival Rush' : 'Long Watch'), 'home shows the selected deck');
+  await shot(keeper + '-home');
 }
 
 // input robustness on a fresh match
 await page.goto(`${base}?speed=8&seed=77`, { waitUntil: 'load' });
-await page.click('#btn-play'); await page.waitForSelector('.mull'); await page.click('[data-ok]'); await idle();
+await page.click('#btn-play'); await page.click('[data-a="start"]'); await page.waitForSelector('.mull'); await page.click('[data-ok]'); await idle();
 // wait for our turn
 await page.waitForFunction(() => !window.__wh.busy && window.__wh.state.active === 0, { timeout: 30000 });
 const t0 = await page.evaluate(() => window.__wh.state.turn);

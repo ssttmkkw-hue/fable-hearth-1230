@@ -1,18 +1,15 @@
 // Presentation and input. Rules live in engine.js; this file only submits actions
 // and replays the ordered events they produce. Correctness never waits on animation.
-import { CARDS, KEEPERS, PRESETS, KEYWORDS } from './cards.js';
+import { CARDS, KEEPERS } from './cards.js';
 import * as E from './engine.js';
 import { chooseAction, chooseMulligan } from './ai.js';
 import { T, reasonText, describe } from './strings.js';
 import { cardArt, keeperArt, ICON } from './art.js';
+import * as D from './decks.js';
+import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSheet, dismissSheet, sheetOpen, confirmSheet, toast, showScreen } from './dom.js';
+import { initDeckUi, openMatchup, openDecks, editSelected, renderNotice, deckEscape } from './deckui.js';
 
-const $ = (id) => document.getElementById(id);
-const h = (tag, cls, html) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (html != null) e.innerHTML = html;
-  return e;
-};
+
 const params = new URLSearchParams(location.search);
 const AUTO = params.get('auto') === '1';
 const SPEED = Math.max(0.05, +params.get('speed') || 1);
@@ -20,114 +17,44 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const dur = (n) => (reduced.matches ? Math.min(n, 80) : n) / SPEED;
 const sleep = (n) => new Promise((r) => setTimeout(r, dur(n)));
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
-const SETTINGS_KEY = 'windharbor.settings.v1';
 
 const G = {
   state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
-  log: [], names: {}, actions: [], seed: 0, keeper: 'iva', resultShown: false,
+  log: [], names: {}, actions: [], seed: 0, resultShown: false,
 };
 window.__wh = { get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; },
   // development diagnostics: re-render after a test mutates the match directly
   refresh() { G.view = G.state; G.busy = false; G.sel = null; render(); } };
 
-// ---------- settings ----------
-function loadSettings() {
-  try {
-    const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    if (v && KEEPERS[v.keeper]) G.keeper = v.keeper;
-  } catch { /* storage unavailable or corrupt: keep defaults */ }
+// ---------- library (decks, selection, settings) ----------
+function safeStorage() {
+  try { return window.localStorage; } catch { return { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }; }
 }
-function saveSettings() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ keeper: G.keeper })); } catch { /* session only */ }
-}
-
-// ---------- card rendering ----------
-const rulesHtml = (def) => (def.text || '').replace(/\b(Guard|Surge|Shell|Arrival|Last Light)\b/g, '<b>$1</b>');
-function cardInner(def, stats) {
-  const a = stats ? stats.atk : def.atk, hp = stats ? stats.hp : def.hp;
-  const cls = (now, base, hurt) => (hurt ? 'hurt' : now > base ? 'up' : '');
-  return `<span class="c-art">${cardArt(def)}</span><span class="c-cost">${def.cost}</span>`
-    + `<span class="c-name">${def.name}</span><span class="c-rules"><span>${rulesHtml(def)}</span></span>`
-    + (def.type === 'minion'
-      ? `<span class="c-atk ${cls(a, def.atk)}">${a}</span><span class="c-hp ${cls(hp, def.hp, stats && stats.hp < stats.maxHp)}">${hp}</span>`
-      : '');
-}
-function makeCard(def, tag = 'div', stats) {
-  const el = h(tag, `card crew-${def.crew} type-${def.type}`, cardInner(def, stats));
-  if (tag === 'button') el.type = 'button';
-  return el;
-}
-function cardLabel(def) {
-  return `${def.name}, ${def.cost} mana ${def.type === 'minion' ? `${def.atk}/${def.hp} minion` : 'spell'}. ${def.text}`;
-}
-function glossary(def, m) {
-  const keys = new Set(def.kw);
-  if (m) for (const k of ['guard', 'shell', 'surge']) if (m[k]) keys.add(k); else keys.delete(k);
-  if (def.arrival) keys.add('arrival');
-  if (def.lastLight) keys.add('lastLight');
-  if (/Wickling/.test(def.text)) keys.add('wick');
-  return [...keys].map((k) => (k === 'wick'
-    ? '<li><b>Wickling</b> A 1/1 minion with no abilities.</li>'
-    : `<li><b>${KEYWORDS[k].name}</b> ${KEYWORDS[k].text}</li>`)).join('');
-}
-
-// ---------- sheets ----------
-let sheetDismiss = null;
-function openSheet(node, { dismiss = true, cls = '', label = '' } = {}) {
-  const sheet = $('sheet');
-  sheet.className = 'sheet ' + cls;
-  sheet.replaceChildren(node);
-  sheet.setAttribute('aria-label', label);
-  $('overlay').hidden = false;
-  sheetDismiss = dismiss ? closeSheet : null;
-  const f = sheet.querySelector('[data-focus]') || sheet;
-  f.focus({ preventScroll: true });
-}
-function closeSheet() { $('overlay').hidden = true; $('sheet').replaceChildren(); sheetDismiss = null; }
-$('overlay').addEventListener('click', (e) => { if (e.target === $('overlay') && sheetDismiss) sheetDismiss(); });
-
-function confirmSheet(text, yes, onYes) {
-  const n = h('div', 'confirm', `<p>${text}</p><div class="btn-row"><button class="btn" data-no data-focus>${T.no}</button><button class="btn danger" data-yes>${yes}</button></div>`);
-  n.querySelector('[data-no]').onclick = closeSheet;
-  n.querySelector('[data-yes]').onclick = () => { closeSheet(); onYes(); };
-  openSheet(n, { cls: 'narrow', label: text });
-}
-
-let toastTimer = 0;
-function toast(text) {
-  const t = $('toast');
-  t.textContent = text;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
-}
+const LIB = D.createLibrary(safeStorage());
+window.__wh.lib = LIB;
 
 // ---------- home ----------
+function duelSide(deck, mine, auto) {
+  const k = KEEPERS[deck.keeper];
+  return `<button type="button" class="duel-side ${mine ? 'mine' : 'theirs'} crew-${k.crew}" data-side="${mine ? 'mine' : 'theirs'}">
+    <span class="k-art">${keeperArt(k.id)}</span>
+    <span class="k-body">
+      <span class="duel-label">${mine ? T.yourDeck : T.against}${auto ? ` · ${T.autoOpp}` : ''}</span>
+      <span class="k-name">${k.name}<small>${k.title} · ${k.crewName} crew</small></span>
+      <span class="k-deck">${esc(deck.name)}${deck.preset ? '' : ' <span class="badge">Custom</span>'}</span>
+      ${mine ? `${curveHtml(D.histogram(deck), 'mini')}<span class="k-blurb">${esc(deck.blurb || T.minionsSpells(D.histogram(deck).minions, D.histogram(deck).spells))}</span>` : ''}
+      <span class="k-power"><i class="pw-ico">${ICON[k.id === 'iva' ? 'rivet' : 'rain']}</i><b>${k.power.name}</b> (2): ${k.power.text}</span>
+    </span></button>`;
+}
 function renderHome() {
+  LIB.fixSelection();
   $('home-title').textContent = T.title;
   $('home-tagline').textContent = T.tagline;
-  $('pick-label').textContent = T.chooseKeeper;
   $('btn-play').textContent = T.play;
-  const list = $('keeper-list');
-  list.replaceChildren();
-  for (const k of Object.values(KEEPERS)) {
-    const deck = PRESETS['preset-' + k.id];
-    const b = h('button', `keeper-card crew-${k.crew}`, `
-      <span class="k-art">${keeperArt(k.id)}</span>
-      <span class="k-body">
-        <span class="k-name">${k.name}<small>${k.title} · ${k.crewName} crew</small></span>
-        <span class="k-deck">${deck.name}</span>
-        <span class="k-blurb">${deck.blurb}</span>
-        <span class="k-power"><i class="pw-ico">${ICON[k.id === 'iva' ? 'rivet' : 'rain']}</i><b>${k.power.name}</b> (2): ${k.power.text}</span>
-      </span>`);
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(k.id === G.keeper));
-    b.onclick = () => { G.keeper = k.id; saveSettings(); renderHome(); };
-    list.append(b);
-  }
-  const opp = KEEPERS[G.keeper === 'iva' ? 'oru' : 'iva'];
-  $('home-matchup').textContent = `${KEEPERS[G.keeper].name} · ${PRESETS['preset-' + G.keeper].name} ${T.vs} ${opp.name} · ${PRESETS['preset-' + opp.id].name}`;
+  $('btn-decks').textContent = T.decks;
+  const mine = LIB.playerDeck(), opp = LIB.opponentDeck();
+  $('home-duel').innerHTML = duelSide(mine, true) + '<span class="duel-vs" aria-hidden="true">vs</span>' + duelSide(opp, false, LIB.selection.opponent === D.AUTO);
+  renderNotice($('home-notice'));
 }
 function goHome() {
   G.matchId++;
@@ -135,25 +62,29 @@ function goHome() {
   closeSheet();
   $('fx').replaceChildren();
   $('banner').className = '';
-  $('battle').hidden = true;
-  $('home').hidden = false;
+  showScreen('home');
   renderHome();
   $('btn-play').focus({ preventScroll: true });
 }
-$('btn-play').onclick = () => startMatch();
+$('btn-play').onclick = () => openMatchup();
+$('btn-decks').onclick = () => openDecks();
+$('home-duel').addEventListener('click', (e) => { if (e.target.closest('.duel-side')) openMatchup(); });
 
 // ---------- match lifecycle ----------
 function startMatch() {
   G.matchId++;
   const seedParam = params.get('seed');
   G.seed = seedParam && G.matchId === 1 ? +seedParam | 0 : (crypto.getRandomValues(new Uint32Array(1))[0] | 0);
-  const oppKeeper = G.keeper === 'iva' ? 'oru' : 'iva';
-  G.state = E.createMatch({ seed: G.seed, decks: [PRESETS['preset-' + G.keeper], PRESETS['preset-' + oppKeeper]] });
+  // Validate again right before every match: a stale or illegal selection falls back to a starter.
+  LIB.fixSelection();
+  const decks = [LIB.playerDeck(), LIB.opponentDeck()];
+  if (!decks.every(D.isValid)) { toast(T.deckInvalid); goHome(); return; }
+  G.state = E.createMatch({ seed: G.seed, decks: decks.map((d) => ({ keeper: d.keeper, name: d.name, cards: D.expand(d) })) });
   Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false });
   $('fx').replaceChildren();
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
-  $('home').hidden = true;
-  $('battle').hidden = false;
+  closeSheet();
+  showScreen('battle');
   buildZones();
   render();
   openMulligan();
@@ -712,7 +643,8 @@ $('btn-menu').onclick = openMenu;
 $('btn-ledger').onclick = () => openLedger();
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('overlay').hidden) { if (sheetDismiss) sheetDismiss(); } else if (G.sel) clearSel();
+  if (dismissSheet() || deckEscape()) return;
+  if (G.sel) clearSel();
 });
 let resizeTimer = 0;
 addEventListener('resize', () => {
@@ -763,7 +695,7 @@ function inspectKeeper(pl) {
   const q = G.view.players[pl], k = KEEPERS[q.keeper];
   const n = h('div', 'inspect keeper', `<span class="k-big crew-${k.crew}">${keeperArt(k.id)}</span><div class="i-side">
     <h2>${k.name}<small>${k.title}</small></h2>
-    <p class="i-type">${pl === G.human ? 'Your keeper' : 'Enemy keeper'} · ${k.crewName} crew · ${q.deckName}</p>
+    <p class="i-type">${pl === G.human ? 'Your keeper' : 'Enemy keeper'} · ${k.crewName} crew · ${esc(q.deckName)}</p>
     <p class="tags"><span>Health ${Math.max(q.hero.hp, 0)}/${q.hero.maxHp}</span>${q.hero.armor ? `<span>Armor ${q.hero.armor}</span>` : ''}<span>${T.deck} ${q.deck.length}</span><span>${T.hand} ${q.hand.length}</span></p>
     ${q.deck.length ? '' : `<p class="why">${T.fatigueLong(q.fatigue + 1)}</p>`}
     <ul class="gloss"><li><b>${k.power.name}</b> (${k.power.cost} mana, once per turn) ${k.power.text}</li></ul>
@@ -830,17 +762,19 @@ function showResult() {
     <div class="r-vs"><span class="k-big crew-${a.crew} ${key === 'lose' || key === 'draw' ? 'out' : ''}">${keeperArt(a.id)}</span><span class="r-x">vs</span><span class="k-big crew-${b.crew} ${key === 'win' || key === 'draw' ? 'out' : ''}">${keeperArt(b.id)}</span></div>
     <h2>${key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw}</h2>
     <p class="r-why">${T.resultReason[s.reason][key]}</p>
-    <p class="r-meta">${a.name} · ${s.players[me].deckName} vs ${b.name} · ${s.players[1 - me].deckName}<br>${s.turn} turns · health ${Math.max(s.players[me].hero.hp, 0)} to ${Math.max(s.players[1 - me].hero.hp, 0)}</p>
-    <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="home">${T.home}</button></div>`);
+    <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${s.turn} turns · health ${Math.max(s.players[me].hero.hp, 0)} to ${Math.max(s.players[1 - me].hero.hp, 0)}</p>
+    <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="edit">${T.editDeck}</button><button class="btn" data-a="home">${T.home}</button></div>`);
   n.onclick = (e) => {
     const act = e.target.dataset && e.target.dataset.a;
     if (act === 'rematch') { closeSheet(); startMatch(); }
     if (act === 'home') goHome();
+    if (act === 'edit') { goHome(); editSelected(); }
     if (act === 'review') openLedger(() => showResult());
   };
   openSheet(n, { dismiss: false, cls: 'narrow', label: T.victory });
 }
 
-loadSettings();
+initDeckUi({ lib: LIB, startMatch, goHome, renderHome });
+showScreen('home');
 renderHome();
 if (AUTO) startMatch();

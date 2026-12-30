@@ -13,19 +13,75 @@
 <div id="app">
 
   <main id="home" class="screen">
-    <div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="beacon"></i></div>
+    <div class="sky" aria-hidden="true">
+      <i class="cloud c1"></i><i class="cloud c2"></i><i class="beacon"></i>
+      <svg class="harbor" viewBox="0 0 400 150" preserveAspectRatio="xMidYMax slice" focusable="false">
+        <g fill="#0a0d2a">
+          <path d="M0 150V118Q28 108 60 116L74 96H96L104 112Q130 104 150 114V150z"/>
+          <path d="M250 150V116Q270 104 296 112L304 92H332L338 110Q366 102 400 114V150z"/>
+          <path d="M190 150L194 58H206L210 150zM186 58H214L208 46H192z"/>
+          <path d="M150 124Q200 112 250 124V150H150z"/>
+          <rect x="76" y="84" width="4" height="14"/><rect x="316" y="78" width="4" height="16"/>
+        </g>
+        <circle class="lamp" cx="200" cy="52" r="5" fill="#ffe7b0"/>
+        <g fill="#ffd98a"><rect x="82" y="104" width="4" height="5"/><rect x="92" y="104" width="4" height="5"/><rect x="310" y="100" width="4" height="5"/><rect x="322" y="100" width="4" height="5"/><rect x="198" y="80" width="4" height="6"/><rect x="198" y="100" width="4" height="6"/></g>
+      </svg>
+      <i class="cloud c3"></i>
+    </div>
     <header class="home-head">
       <p class="tagline" id="home-tagline"></p>
       <h1 id="home-title"></h1>
     </header>
-    <section class="keeper-pick" aria-labelledby="pick-label">
-      <h2 id="pick-label"></h2>
-      <div id="keeper-list" role="radiogroup" aria-labelledby="pick-label"></div>
-    </section>
+    <section class="duel" id="home-duel" aria-label="Selected matchup"></section>
+    <p class="notice" id="home-notice" role="status" hidden></p>
     <footer class="home-foot">
-      <p id="home-matchup"></p>
       <button id="btn-play" class="btn primary big"></button>
+      <button id="btn-decks" class="btn big"></button>
     </footer>
+  </main>
+
+  <main id="decks" class="screen" hidden>
+    <header class="bar">
+      <button id="decks-back" class="icon-btn" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <h1 id="decks-title"></h1>
+      <button id="decks-new" class="btn primary"></button>
+    </header>
+    <p class="notice" id="decks-notice" role="status" hidden></p>
+    <div class="shelf" id="shelf"></div>
+  </main>
+
+  <main id="editor" class="screen" hidden>
+    <header class="bar">
+      <button id="ed-back" class="icon-btn" aria-label="Back to decks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="ed-name" class="ed-name" type="button"><span id="ed-title"></span><small><span id="ed-sub"></span><span id="ed-badges"></span></small></button>
+      <button id="ed-save" class="btn primary"></button>
+    </header>
+    <div class="ed-body">
+      <section class="ed-coll" id="ed-coll" aria-label="Collection">
+        <div class="ed-filter" id="ed-filter">
+          <div class="ed-search-row">
+            <input id="ed-search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search">
+            <button id="ed-ftoggle" class="btn" type="button" aria-controls="ed-chips"></button>
+          </div>
+          <div class="ed-chips" id="ed-chips"></div>
+          <div class="ed-active" id="ed-active" aria-live="polite"></div>
+        </div>
+        <p class="ed-rule" id="ed-rule"></p>
+        <div class="ed-grid" id="ed-grid" role="list"></div>
+      </section>
+      <div class="ed-scrim" id="ed-scrim" hidden></div>
+      <aside class="ed-deck" id="ed-deck" aria-label="Deck list">
+        <button id="ed-handle" class="ed-handle" type="button" aria-controls="ed-deck-body"></button>
+        <div class="ed-deck-body" id="ed-deck-body">
+          <div class="ed-stats" id="ed-stats"></div>
+          <ol class="ed-rows" id="ed-rows"></ol>
+          <div class="ed-actions">
+            <button id="ed-keeper" class="btn" type="button"></button>
+            <button id="ed-play" class="btn primary" type="button"></button>
+          </div>
+        </div>
+      </aside>
+    </div>
   </main>
 
   <main id="battle" class="screen" hidden>

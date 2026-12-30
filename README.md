@@ -3,4 +3,4 @@
 
 ## Status
 
-Round 1 of 5 is in: a playable duel against a local bot with both starter decks. Serve the repository root with any static server (for example `python3 -m http.server 8765`) and open `index.html`. Rule tests: `npm test`. Details and known limits: [docs/progress.md](docs/progress.md).
+Round 2 of 5 is in: all 48 cards, a home screen with a matchup sheet, a deck shelf and a deck editor with saved decks, on top of the round 1 duel against a local bot. Serve the repository root with any static server (for example `python3 -m http.server 8765`) and open `index.html`. Rule and storage tests: `npm test`. Details, browser checks and known limits: [docs/progress.md](docs/progress.md).
