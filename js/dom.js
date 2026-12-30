@@ -54,9 +54,11 @@ export function curveHtml(hist, cls = '') {
 }
 
 // ---------- sheets ----------
-let sheetDismiss = null;
+let sheetDismiss = null, returnFocus = null;
 export function openSheet(node, { dismiss = true, cls = '', label = '', onDismiss = null } = {}) {
   const sheet = $('sheet');
+  // Remember where focus was so keyboard players land back on the same control.
+  if ($('overlay').hidden) returnFocus = document.activeElement;
   sheet.className = 'sheet ' + cls;
   sheet.replaceChildren(node);
   sheet.setAttribute('aria-label', label);
@@ -66,7 +68,12 @@ export function openSheet(node, { dismiss = true, cls = '', label = '', onDismis
   const f = sheet.querySelector('[data-focus]') || sheet;
   f.focus({ preventScroll: true });
 }
-export function closeSheet() { $('overlay').hidden = true; $('sheet').replaceChildren(); sheetDismiss = null; }
+export function closeSheet() {
+  const was = !$('overlay').hidden;
+  $('overlay').hidden = true; $('sheet').replaceChildren(); sheetDismiss = null;
+  if (was && returnFocus && returnFocus.isConnected && returnFocus !== document.body) returnFocus.focus({ preventScroll: true });
+  returnFocus = null;
+}
 export const sheetOpen = () => !$('overlay').hidden;
 /** Escape or a tap on the backdrop. Returns true when a sheet was showing. */
 export function dismissSheet() {

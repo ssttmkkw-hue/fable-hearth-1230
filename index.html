@@ -110,10 +110,20 @@
       <button id="btn-end" class="btn end"></button>
     </div>
     <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+    <aside class="side-ledger" id="side-ledger" aria-label="Event ledger">
+      <header><h2 id="sl-title"></h2><button id="sl-close" class="icon-btn small" type="button" aria-label="Collapse ledger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>
+      <ol id="sl-list" tabindex="0" aria-label="Events, newest last"></ol>
+    </aside>
+    <aside class="rail" id="rail" aria-label="Match status">
+      <div class="rail-phase" id="rail-phase"></div>
+      <dl class="rail-counts" id="rail-counts"></dl>
+      <div class="rail-inspect" id="rail-inspect"></div>
+    </aside>
     <div id="gaps" hidden></div>
   </main>
 
   <div id="fx" aria-hidden="true"></div>
+  <svg id="tether" aria-hidden="true" focusable="false"><path class="tw-shadow"/><path class="tw-line"/><path class="tw-head"/><path class="tw-block"/></svg>
   <div id="toast" role="alert"></div>
 
   <div id="overlay" class="overlay" hidden>

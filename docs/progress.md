@@ -116,3 +116,64 @@ Build deck ownership: storage module for `windharbor.decks.v1` with validation a
 ### Next concrete task (round 3)
 
 Responsive table and interaction: the expanded hand picker for crowded hands (the 26–40 px slivers at 7+ cards), pointer drag with capture and a curved aiming tether, ghost slot while placing, keyboard selection with Enter/Escape across hand, board and targets, desktop side rails (collapsible ledger, phase and deck counts, inspection panel), the final card frame system and keeper portraits, then crowded-board screenshots at all five sizes with touch-cancel and keyboard-only tests.
+
+---
+
+## Round 3 of 5 · Responsive table and interaction · 2026-12-30
+
+### Completed
+
+- **Drag with pointer capture** (`js/ui.js`): a press on a playable card, a ready attacker or the usable power becomes a drag after 9 px. Minions carry a copy of the card and open a **ghost slot** in the row at the pointer (tokens spread, the slot index is taken from positions measured at drag start so it does not jitter); untargeted spells drop anywhere on the board; targeted spells, attackers and the power aim with the tether. Releasing over the hand, `pointercancel`, lost capture, Escape, a resize or the tab going to the background all restore the prior state and spend nothing. The click that follows a drag or a long press is swallowed. Tap-source then tap-destination still works everywhere.
+- **Aiming tether**: a curved SVG line with an arrowhead from the source (attacker, power, hand card, or the ghost slot of a half-played minion) to the pointer or to the keyboard-focused target. Three states that differ by shape, not only colour: dotted with arrowhead (free), solid with arrowhead and a solid ring on the target (legal), dotted ending in a cross (illegal). Dropping on an illegal character explains why (for example the Guard blocker).
+- **Targeted minions** choose placement first, then the target; the ghost slot stays visible while aiming and nothing is paid until the target is confirmed.
+- **Hand**: a fanned hand with one card lifting on hover/focus. When the visible sliver per card falls under 44 px, a tap opens the **expanded hand picker** (bottom sheet, swipeable strip of full-size readable cards, a 44 px Play button under each, the disabled reason under unplayable ones, tap a card for details and Back). On short portrait screens the hand becomes a sideways-scrolling strip that keeps a 46 px sliver per card instead.
+- **Keyboard**: arrows move between table zones (hand, own keeper/power/End Turn, own row, enemy row, enemy keeper, top buttons) and within them; Enter/Space activate; while aiming, arrows cycle legal targets only and the tether follows focus; while placing, arrows walk the gaps; Escape cancels and returns focus to the source. `E` ends the turn, `I` inspects the focused unit or card, `L` opens the ledger. Focus returns to the previous control when a sheet closes, and lands on a useful control when the turn unlocks (keyboard users only).
+- **Desktop layout** (from 1100 × 620): collapsible live ledger on the left, bounded playmat with both keepers on the centre line, right rail with a phase block (Your Turn / Opponent Thinking / Resolving / Choose Target / Opponent Attacking, word plus icon), both deck and hand counts with next fatigue, a passive inspection panel (hover or focus any card, unit or keeper: full card, live stats, state tags, keyword definitions) and mana, deck and a large End Turn at the lower right. Short landscape keeps the side-rail layout from round 1.
+- **Frame system**: commons in carved wood with an ivory cord trim, Kiln in hammered copper with triangular cuts, Tide in sea glass with a scalloped rim; arched windows for minions, round apertures for spells; board tokens take their crew's rim. Both **keeper portraits** redrawn (Iva: forked brass crown, furnace visor, collar; Oru: broad translucent rain hood with ribs and drips).
+- **Mulligan**: only marked cards fly away; replacements flip in at the same positions with a New stamp before the sheet closes and the opening draw plays.
+- **Result sheet** shows the final exchange (last five ledger lines) above Rematch / Review ledger / Edit Deck / Home.
+- Playback hardening: a cue that throws is reported to the console and skipped, and a bot decision that throws falls back to End Turn, so a presentation error cannot strand a turn.
+
+### Tests run and observed results
+
+- `npm test`: **88 passed, 0 failed** (no rule, card or bot change this round).
+- `node tests/sim.mjs 100`: 100 finished, 0 failures, Iva 6 / Oru 94, median 22 turns (unchanged). `node tests/sim-custom.mjs 200`: 200 finished, 0 failures, 99 / 101, all 48 designs played (unchanged).
+- **New `tests/table-browser.mjs`** (headless Chrome through puppeteer-core; emulated touch below 900 px wide, mouse at 1440): **0 problems at 320×568, 390×844, 844×390, 768×1024 and 1440×900**. Each run covers:
+  - mulligan replacement reveal;
+  - crowded fixture (two full rows, 10 cards, armor on both keepers, bonus mana, empty enemy deck): every token, keeper, power and End Turn inside the viewport and at least 44 px, no page scroll;
+  - hand tap (picker where crowded, inspect otherwise), picker details and Back, long press on enemy and own units;
+  - minion drag with the ghost slot following the pointer, release over the hand, synthetic `pointercancel` mid-drag, Escape mid-aim, attack into a non-Guard refused with the Guard explanation, each leaving the match state byte-identical;
+  - accepted drags for a minion with slot, attack, power, targeted spell and untargeted spell;
+  - targeted minion (drop, ghost, rotate the viewport and back mid-selection, then target), three rapid taps on a target resolving once;
+  - keyboard-only play: walk the hand, open, Play, pick a gap, cancel with focus returned, play with a slot, walk to an attacker, aim with tether, cancel, attack, use the power on a chosen target, end the turn with `E`;
+  - at 1440: hover inspection, live ledger, collapse and reopen.
+  - Measured: tokens 54 / 66 / 66 / 106 / 99 px wide, smallest stat digits 16 px (at 320). Hand step with 10 cards: 32 px at 390×844 (picker; picker cards 176 px wide with 14 px rules text), 46 px at 320×568 (scrolling strip), 54 px at 844×390, 69 px at 768×1024, 78 px at 1440×900.
+- `tests/browser.mjs` (full matches per starter through the UI, rematch, concede, leave): 0 problems at 390×844, 844×390, 768×1024, 1440×900. At 320×568: **one run stalled** (seed 34, turn 19, bot's turn, last actions end / play / attack / power, status "Opponent thinking"), then **five consecutive reruns passed**, three of them with screenshots on. Same symptom as the unreproduced round 1 stall; see Known issues.
+- `tests/decks-browser.mjs`: 0 problems at all five viewports.
+- Nested URL with `prefers-reduced-motion: reduce` (`/repo/?auto=1`, 390×844): bot-driven match reached the result sheet, no page or console errors, no failed, 4xx or out-of-folder requests.
+- Screenshots reviewed by eye: crowded board at all five sizes, picker, drag ghost, legal and blocked tether, ghost while aiming, keyboard aim, desktop panels with the ledger open and closed, mulligan reveal, result sheet, home with the new portraits.
+
+### Defects found and fixed during self-test
+
+- Touch drags never started: moving pointer capture from the pressed child to the card fires `lostpointercapture` on the child, which the first version treated as a cancel. Now only loss of capture on the drag source cancels.
+- While extracting the state tags for the rail I made `minionTags` call itself, which broke unit inspection (long press, rail hover) with a stack overflow. Caught by the desktop run; fixed and covered by the new long-press and hover checks.
+- "End Turn" wrapped onto two lines at 320 px; the first portrait redraw read as a grin and was simplified; the first fan angle pushed edge cards off screen and was reduced.
+
+### Known issues and limits
+
+- **Intermittent stall, cause unknown.** One of six 320×568 regression runs this round stopped during the bot's turn with input locked. At that moment a damage number that should remove itself after 2.5 s was still on screen 60 s later, which suggests page timers were not running rather than a rules or bot loop (the bot is deterministic and the same seed completes in every other run), but that is an inference. The stall handler now also reports whether timers are alive and any page errors collected. Not seen in a visible browser. If it shows up for a real player, the turn would not recover on its own; Menu → Leave still works.
+- Touch was exercised through Chrome's emulated touch events, not on a physical phone. Drag feel, palm rejection, and the interaction between the scrolling hand strip and vertical drags on real iOS/Android are untested. Frame rate was not profiled (round 4).
+- Background/resume is handled by cancelling any drag on `visibilitychange`; it was not exercised in the browser test.
+- On desktop a click on a hand card still opens the modal card sheet (drag is the fast path); the rail panel is passive.
+- With 10 cards the outermost fan cards dip about 4 px below the viewport edge at some sizes. Names stay readable.
+- The keyboard order follows the portrait zone order; in short landscape the keepers sit in the left rail, so Up/Down do not match the picture exactly there. Tab order is unaffected.
+- No screen-reader pass was run; labels and the polite status region exist but were not listened to.
+- Carried over: bot is the round 1 baseline and starter balance under it is skewed to Oru (94%); card art is the shared silhouette set; no audio, so no mute toggle on screen yet; no board scenery beyond the channel and timber frame.
+
+### How to run
+
+- As before, plus: `NODE_PATH=<dir with puppeteer-core>/node_modules node tests/table-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`.
+
+### Next concrete task (round 4)
+
+Opponent and presentation: replace the two-step bot with the lethal pass plus bounded beam search (width 10, depth 4, time cap, repeated-state guard), add the tactical fixtures from the brief, then re-measure starter balance and tune with before/after numbers. Give each of the 48 cards its own illustration, add board scenery (tide gauges, kiln vents, cloud insets), finish the motion table (draw from deck, card-to-token carry, death sparks, spell waves, crystal sweep) driven from measured positions, review reduced motion by eye, add synthesized audio with the mute toggle on home and in battle, and profile a busy turn. While in the playback code, try to reproduce the intermittent stall with timer diagnostics on.

@@ -57,6 +57,24 @@ export const T = {
   },
   status: { ready: 'Ready to attack', sleeping: 'Resting until your next turn', attacked: 'Already attacked this turn' },
 
+  // ---- table ----
+  phase: { your: 'Your Turn', think: 'Opponent Thinking', resolve: 'Resolving', target: 'Choose Target', intent: 'Opponent Attacking', over: 'Duel Over' },
+  yourHand: 'Your hand',
+  handMeta: (n, mana) => `${n} ${n === 1 ? 'card' : 'cards'} · ${mana} mana`,
+  pickerHint: 'Swipe to browse. Tap a card for details.',
+  dropPlay: 'Release on the board to play',
+  dropSlot: 'Release to deploy here',
+  dropCancel: 'Release here to cancel',
+  dragAim: 'Drag to a target',
+  railHint: 'Hover or focus a card, minion or keeper to inspect it. Drag cards onto the board, or click for details.',
+  keysHint: 'Keys: arrows move, Enter selects, Esc cancels, E ends the turn, I inspects.',
+  you: 'You',
+  opp: 'Opponent',
+  finalExchange: 'Final exchange',
+  replacing: 'Replacing…',
+  newCard: 'New',
+  attackHint: { guard: 'Attack: a Guard must be hit first', surge: 'Surge: attack a minion', any: 'Attack: choose a target' },
+
   // ---- home, matchup, decks ----
   decks: 'Decks',
   yourDeck: 'Your deck',

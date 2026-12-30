@@ -17,6 +17,10 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const dur = (n) => (reduced.matches ? Math.min(n, 80) : n) / SPEED;
 const sleep = (n) => new Promise((r) => setTimeout(r, dur(n)));
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const desktop = matchMedia('(min-width: 1100px) and (min-height: 620px)');
+/** Last input family, so keyboard players get focus moved for them and pointer players do not. */
+let lastInput = 'pointer';
+let drag = null;
 
 const G = {
   state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
@@ -58,7 +62,9 @@ function renderHome() {
 }
 function goHome() {
   G.matchId++;
+  cancelDrag();
   G.state = null; G.sel = null;
+  updateTether();
   closeSheet();
   $('fx').replaceChildren();
   $('banner').className = '';
@@ -83,6 +89,9 @@ function startMatch() {
   Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false });
   $('fx').replaceChildren();
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
+  cancelDrag();
+  $('sl-list').replaceChildren(); $('sl-list').dataset.last = '';
+  railIdle();
   closeSheet();
   showScreen('battle');
   buildZones();
@@ -114,14 +123,36 @@ function openMulligan() {
   const confirm = async () => {
     if (done || id !== G.matchId) return;
     done = true;
-    closeSheet();
+    ok.disabled = true;
     const events = [];
+    const before = p.hand.map((c) => c.iid);
     const mine = { type: 'mulligan', player: G.human, replace: [...marks] };
     const theirs = { type: 'mulligan', player: 1 - G.human, replace: chooseMulligan(G.state, 1 - G.human) };
+    let after = null;
     for (const a of [mine, theirs]) {
       const r = E.apply(G.state, a, { record: true });
       if (r.ok) { G.actions.push(a); events.push(...r.events); }
+      if (a === mine) after = G.state.players[G.human].hand.slice(0, before.length);
     }
+    // Only the marked cards leave; replacements are revealed in the same places before the opening draw.
+    if (marks.size && after) {
+      ok.textContent = T.replacing;
+      const btns = [...wrap.children];
+      btns.forEach((b, i) => { b.disabled = true; if (marks.has(before[i])) b.classList.add('away'); });
+      await sleep(320);
+      if (id !== G.matchId) return;
+      btns.forEach((b, i) => {
+        if (!marks.has(before[i]) || !after[i]) return;
+        const def = CARDS[after[i].id], nb = makeCard(def);
+        nb.classList.add('full', 'fresh');
+        nb.setAttribute('aria-label', cardLabel(def));
+        nb.append(h('span', 'stamp new', T.newCard));
+        b.replaceWith(nb);
+      });
+      await sleep(1100);
+      if (id !== G.matchId) return;
+    }
+    closeSheet();
     await playEvents(events, id);
     if (id !== G.matchId) return;
     settle();
@@ -154,6 +185,7 @@ function settle() {
   if (s.active !== G.human || AUTO) { botLoop(); return; }
   G.busy = false;
   render();
+  keyFocus();
 }
 
 async function botLoop() {
@@ -165,7 +197,8 @@ async function botLoop() {
     await sleep(480);
     if (id !== G.matchId) return;
     const seat = s.active;
-    let a = n++ > 60 ? { type: 'end' } : chooseAction(s);
+    let a = { type: 'end' };
+    if (n++ <= 60) { try { a = chooseAction(s); } catch (err) { console.error('bot', err); } }
     if (a.type === 'attack') {
       setStatus('intent', T.intent(cap(nameOf(a.source)), nameOf(a.target)));
       await sleep(380);
@@ -187,7 +220,8 @@ async function botLoop() {
 async function playEvents(events, id) {
   for (const ev of events) {
     if (id !== G.matchId) return;
-    await animate(ev);
+    // The rules state is already final. A failed cue is reported and skipped; it must never strand the turn.
+    try { await animate(ev); } catch (err) { console.error('playback', ev.t, err); G.view = ev.snap; }
   }
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -208,7 +242,18 @@ function logEvent(ev) {
   const entry = { turn: ev.snap.turn, side: ev.snap.phase === 'mulligan' ? null : ev.snap.active, text: cap(text) };
   if (ev.t === 'endTurn') entry.side = ev.pl;
   G.log.push(entry);
+  appendSide(entry);
   return entry;
+}
+const ledgerTag = (e) => (e.side == null ? 'Setup' : `${T.turnN(e.turn)} · ${e.side === G.human ? T.you : T.opp}`);
+const ledgerCls = (e) => (e.side === G.human ? 'mine' : e.side == null ? '' : 'theirs');
+function appendSide(e) {
+  const ol = $('sl-list'), tag = ledgerTag(e);
+  if (ol.dataset.last !== tag) { ol.append(h('li', 'l-head ' + ledgerCls(e), tag)); ol.dataset.last = tag; }
+  const li = h('li', 'l-line');
+  li.textContent = e.text;
+  ol.append(li);
+  ol.scrollTop = ol.scrollHeight;
 }
 function show(v) { G.view = v; render(); }
 const elFor = (id) => document.querySelector(`#battle [data-id="${id}"]`);
@@ -367,6 +412,7 @@ function buildZones() {
   }
   $('btn-end').textContent = T.endTurn;
   $('btn-cancel').textContent = T.cancel;
+  $('sl-title').textContent = T.ledger;
 }
 
 function sync(container, items, key, make, update) {
@@ -384,7 +430,8 @@ function sync(container, items, key, make, update) {
     }
     update(el, it);
     seen.add(k);
-    const want = prev ? prev.nextSibling : container.firstChild;
+    let want = prev ? prev.nextSibling : container.firstChild;
+    while (want && want.classList.contains('ghost')) want = want.nextSibling;
     if (el !== want) container.insertBefore(el, want);
     prev = el;
   }
@@ -397,6 +444,9 @@ function setStatus(kind, text) {
   s.dataset.kind = kind; s.dataset.text = text;
   const ico = { your: '◆', think: '…', resolve: '⟳', target: '◎', intent: '⚔', over: '■' }[kind] || '';
   s.innerHTML = `<i aria-hidden="true">${ico}</i> ${text}`;
+  const rp = $('rail-phase');
+  rp.dataset.kind = kind;
+  rp.innerHTML = `<i aria-hidden="true">${ico}</i><b>${T.phase[kind] || ''}</b><span>${text}</span>`;
 }
 
 // ---------- render ----------
@@ -411,6 +461,8 @@ function render() {
   battle.classList.toggle('targeting', !!targets);
   battle.classList.toggle('placing', !!sel && sel.mode === 'place');
   battle.classList.toggle('my-turn', myTurn);
+  battle.classList.toggle('dragging', !!drag);
+  battle.classList.toggle('drop-ok', !!drag && drag.mode !== 'aim' && !!drag.over);
 
   // opponent strip
   $('opp-backs').innerHTML = '<i></i>'.repeat(Math.min(o.hand.length, 6));
@@ -448,7 +500,7 @@ function render() {
     const mine = pl === me;
     sync($('row-' + (mine ? 0 : 1)), v.players[pl].board, (m) => m.iid, (m) => {
       const def = CARDS[m.id];
-      const el = h('button', 'token', `<span class="t-frame"><span class="t-art">${cardArt(def)}</span><span class="t-shell"></span></span><span class="t-guard">${ICON.guard}</span><span class="t-zz">z<sup>z</sup></span><span class="t-atk"></span><span class="t-hp"></span>`);
+      const el = h('button', `token crew-${def.crew}`, `<span class="t-frame"><span class="t-art">${cardArt(def)}</span><span class="t-shell"></span></span><span class="t-guard">${ICON.guard}</span><span class="t-zz">z<sup>z</sup></span><span class="t-atk"></span><span class="t-hp"></span>`);
       el.type = 'button';
       el.dataset.id = m.iid;
       return el;
@@ -466,9 +518,14 @@ function render() {
       c.toggle('legal', !!targets && targets.includes(m.iid));
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
+      if (!targets || !targets.includes(m.iid)) c.remove('aimed');
       el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
+
+  // ghost slot: where a dragged or half-played minion will land
+  placeGhost(drag && drag.mode === 'place' && drag.over ? drag.slot
+    : sel && sel.mode === 'target' && sel.kind === 'play' && sel.slot !== undefined ? sel.slot : null);
 
   // hand
   const hand = $('hand');
@@ -483,7 +540,18 @@ function render() {
     const ok = canAct && E.playInfo(v, me, c.iid).ok;
     el.classList.toggle('playable', ok);
     el.classList.toggle('chosen', !!sel && sel.card === c.iid);
+    el.classList.toggle('lifted', !!drag && drag.id === c.iid && drag.mode !== 'aim');
+    el.style.setProperty('--i', (p.hand.indexOf(c) - (p.hand.length - 1) / 2).toFixed(1));
   });
+  // Overlapping cards that show less than a 44 px sliver open the expanded picker instead.
+  const kids = hand.children;
+  G.crowded = kids.length > 1 && kids[1].offsetLeft - kids[0].offsetLeft < 44;
+  hand.classList.toggle('crowded', G.crowded);
+
+  // desktop rail counts
+  const fat = (q) => (q.deck.length ? q.deck.length : `0 · ${T.fatigueNext(q.fatigue + 1)}`);
+  $('rail-counts').innerHTML = `<div><dt>${T.opp}</dt><dd>${T.deck} <b>${fat(o)}</b></dd><dd>${T.hand} <b>${o.hand.length}</b></dd></div>`
+    + `<div><dt>${T.you}</dt><dd>${T.deck} <b>${fat(p)}</b></dd><dd>${T.hand} <b>${p.hand.length}</b></dd></div>`;
 
   // mana
   let html = '';
@@ -499,11 +567,24 @@ function render() {
   $('btn-cancel').hidden = !sel;
   if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
   else if (v.phase === 'mulligan') setStatus('resolve', T.mulliganTitle);
+  else if (drag && drag.mode !== 'aim') setStatus('target', drag.over ? (drag.mode === 'place' ? T.dropSlot : T.dropPlay) : T.dropCancel);
   else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : sel.hint || T.chooseTarget);
   else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', T.thinking); }
   else if (G.busy) setStatus('resolve', T.resolving);
   else setStatus('your', `${T.yourTurn} · ${T.turnN(v.turn)}`);
   renderGaps();
+  if (!sel || sel.mode !== 'target') aim.focusEl = null;
+  updateTether();
+  if (railEl && railEl.isConnected) railShow(railEl);
+}
+
+const ghostEl = h('div', 'token ghost', '<span class="t-frame"></span>');
+function placeGhost(idx) {
+  const row = $('row-0');
+  if (idx == null) { ghostEl.remove(); return; }
+  const toks = [...row.children].filter((t) => t !== ghostEl);
+  const before = toks[idx] || null;
+  if (ghostEl.parentNode !== row || ghostEl.nextSibling !== before) row.insertBefore(ghostEl, before);
 }
 
 function renderGaps() {
@@ -531,7 +612,39 @@ function renderGaps() {
 }
 
 // ---------- selection and input ----------
-function clearSel() { if (G.sel) { G.sel = null; render(); } }
+function clearSel() {
+  if (!G.sel) return;
+  const sel = G.sel;
+  G.sel = null;
+  render();
+  // keyboard: return to the thing that was being played or aimed
+  if (lastInput === 'key') {
+    const back = sel.card ? document.querySelector(`.card.in-hand[data-iid="${sel.card}"]`) : sel.source ? elFor(sel.source) : null;
+    if (back) back.focus({ preventScroll: true });
+  }
+}
+/** After a selection opens from the keyboard, move focus to the first sensible choice. */
+function selFocus() {
+  if (lastInput !== 'key' || !G.sel) return;
+  const el = G.sel.mode === 'place' ? document.querySelector('.gap.default') : legalEls()[0];
+  if (el) el.focus({ preventScroll: true });
+}
+function legalEls() {
+  const sel = G.sel;
+  if (!sel || sel.mode !== 'target') return [];
+  return sel.targets.map(elFor).filter(Boolean).sort((a, b) => {
+    const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+    return p.top - q.top || p.left - q.left;
+  });
+}
+/** When a turn unlocks for a keyboard player, put focus somewhere useful. */
+function keyFocus() {
+  if (lastInput !== 'key' || sheetOpen() || G.busy) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a.isConnected && a.closest('#battle') && !a.disabled) return;
+  const el = document.querySelector('.card.in-hand.playable') || document.querySelector('.token.ready') || $('btn-end');
+  if (el) el.focus({ preventScroll: true });
+}
 
 function beginPlay(iid) {
   const s = G.state, info = E.playInfo(s, G.human, iid);
@@ -540,6 +653,7 @@ function beginPlay(iid) {
   if (def.type === 'minion' && s.players[G.human].board.length > 0) {
     G.sel = { mode: 'place', card: iid };
     render();
+    selFocus();
     return;
   }
   afterSlot(iid, def.type === 'minion' ? 0 : undefined);
@@ -550,6 +664,7 @@ function afterSlot(iid, slot) {
   if (info.needsTarget) {
     G.sel = { mode: 'target', kind: 'play', card: iid, slot, targets: info.targets, hint: `${info.def.name}: ${T.chooseTarget.toLowerCase()}` };
     render();
+    selFocus();
     return;
   }
   const a = { type: 'play', card: iid };
@@ -583,9 +698,9 @@ function tapChar(id) {
   if (!G.busy && c.pl === G.human && s.active === G.human && s.phase === 'main') {
     const info = E.attackInfo(s, id);
     if (info.ok) {
-      const hint = info.guarded ? 'Attack: a Guard must be hit first' : info.surgeOnly ? 'Surge: attack a minion' : 'Attack: choose a target';
-      G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint };
+      G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint: attackHint(info) };
       render();
+      selFocus();
       return;
     }
     inspectMinion(id, reasonText(info.reason));
@@ -593,30 +708,192 @@ function tapChar(id) {
   }
   inspectMinion(id);
 }
+const attackHint = (info) => T.attackHint[info.guarded ? 'guard' : info.surgeOnly ? 'surge' : 'any'];
+const powerHint = () => `${KEEPERS[G.state.players[G.human].keeper].power.name}: ${T.chooseTarget.toLowerCase()}`;
 function tapPower(pl) {
   if (pl !== G.human || G.busy) { inspectKeeper(pl); return; }
   if (G.sel && G.sel.kind === 'power') { clearSel(); return; }
   const info = E.powerInfo(G.state, G.human);
   if (!info.ok) { toast(reasonText(info.reason)); return; }
-  const k = KEEPERS[G.state.players[G.human].keeper];
-  G.sel = { mode: 'target', kind: 'power', source: 'pw' + pl, targets: info.targets, hint: `${k.power.name}: ${T.chooseTarget.toLowerCase()}` };
+  G.sel = { mode: 'target', kind: 'power', source: 'pw' + pl, targets: info.targets, hint: powerHint() };
+  render();
+  selFocus();
+}
+
+// ---------- aiming tether ----------
+// A curved line from the source to the pointer (or the focused target for keyboard play).
+const aim = { x: null, y: null, focusEl: null };
+let aimedEl = null;
+function charAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const c = el && el.closest('#battle .token, #battle .hero');
+  return c ? c.dataset.id : null;
+}
+function tetherFrom() {
+  const sel = G.sel;
+  if (!sel || sel.mode !== 'target') return null;
+  if (sel.kind !== 'play') { const el = elFor(sel.source); return el ? center(el) : null; }
+  if (sel.slot !== undefined && ghostEl.isConnected) return center(ghostEl);
+  const card = document.querySelector(`.card.in-hand[data-iid="${sel.card}"]`);
+  if (!card) return null;
+  const r = card.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height * 0.2 };
+}
+function updateTether() {
+  const svg = $('tether'), sel = G.sel, from = G.state ? tetherFrom() : null;
+  let to = null, state = 'free', hit = null;
+  if (from) {
+    if (aim.focusEl && aim.focusEl.isConnected) hit = aim.focusEl.dataset.id;
+    else if (aim.x != null) { to = { x: aim.x, y: aim.y }; hit = charAt(aim.x, aim.y); }
+    const hitEl = hit && elFor(hit);
+    if (hitEl && sel.targets.includes(hit)) { state = 'ok'; to = center(hitEl); }
+    else if (hitEl && hit !== sel.source) { state = 'blocked'; to = to || center(hitEl); }
+  }
+  if (aimedEl && (state !== 'ok' || aimedEl.dataset.id !== hit)) { aimedEl.classList.remove('aimed'); aimedEl = null; }
+  if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) < 16) { svg.setAttribute('class', ''); return; }
+  if (state === 'ok') { aimedEl = elFor(hit); aimedEl.classList.add('aimed'); }
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const cx = (from.x + to.x) / 2 + dy * 0.22, cy = (from.y + to.y) / 2 - Math.abs(dx) * 0.22;
+  let ux = to.x - cx, uy = to.y - cy;
+  const ul = Math.hypot(ux, uy) || 1;
+  ux /= ul; uy /= ul;
+  const bx = to.x - ux * 20, by = to.y - uy * 20, nx = -uy, ny = ux;
+  const f = (n) => n.toFixed(1);
+  const line = `M${f(from.x)} ${f(from.y)}Q${f(cx)} ${f(cy)} ${f(to.x - ux * 14)} ${f(to.y - uy * 14)}`;
+  svg.querySelector('.tw-shadow').setAttribute('d', line);
+  svg.querySelector('.tw-line').setAttribute('d', line);
+  svg.querySelector('.tw-head').setAttribute('d', state === 'blocked' ? '' : `M${f(to.x)} ${f(to.y)}L${f(bx + nx * 11)} ${f(by + ny * 11)}L${f(bx - ux * -5)} ${f(by - uy * -5)}L${f(bx - nx * 11)} ${f(by - ny * 11)}Z`);
+  svg.querySelector('.tw-block').setAttribute('d', state === 'blocked' ? `M${f(to.x - 11)} ${f(to.y - 11)}l22 22M${f(to.x + 11)} ${f(to.y - 11)}l-22 22` : '');
+  svg.setAttribute('class', 'on ' + state);
+}
+
+// ---------- drag with pointer capture ----------
+// A press becomes a drag after 9 px. Cards drop on the board, attackers and powers aim with the tether.
+// Releasing anywhere else, pointercancel, Escape or a resize restores the prior state and spends nothing.
+let press = null, swallow = 0, longFired = false, pressTimer = 0;
+const battleEl = $('battle');
+function dragSource(e) {
+  const s = G.state;
+  if (G.busy || !s || AUTO || s.phase !== 'main' || s.active !== G.human || sheetOpen()) return null;
+  const sel = G.sel;
+  if (sel && sel.mode === 'place') return null;
+  const ch = e.target.closest('.token, .hero');
+  if (sel && sel.mode === 'target' && ch && sel.targets.includes(ch.dataset.id)) return null;
+  const card = e.target.closest('.card.in-hand');
+  if (card) { const info = E.playInfo(s, G.human, card.dataset.iid); return info.ok ? { kind: 'card', id: card.dataset.iid, el: card, info } : null; }
+  const tok = e.target.closest('#row-0 .token');
+  if (tok) { const info = E.attackInfo(s, tok.dataset.id); return info.ok ? { kind: 'attack', id: tok.dataset.id, el: tok, info } : null; }
+  const pw = e.target.closest('[data-power]');
+  if (pw && +pw.dataset.power === G.human) { const info = E.powerInfo(s, G.human); return info.ok ? { kind: 'power', id: 'pw' + G.human, el: pw, info } : null; }
+  return null;
+}
+function startDrag(e) {
+  const { kind, id, el, info, pid } = press;
+  try { el.setPointerCapture(pid); } catch { /* capture is a nicety */ }
+  drag = { kind, id, el, pid, mode: 'aim', over: false, slot: null, touch: e.pointerType !== 'mouse' };
+  aim.focusEl = null; aim.x = e.clientX; aim.y = e.clientY;
+  if (kind === 'card') {
+    const def = info.def;
+    if (info.needsTarget && def.type !== 'minion') {
+      G.sel = { mode: 'target', kind: 'play', card: id, targets: info.targets, hint: `${def.name}: ${T.dragAim.toLowerCase()}` };
+    } else {
+      G.sel = null;
+      drag.mode = def.type === 'minion' ? 'place' : 'cast';
+      drag.centers = [...$('row-0').querySelectorAll('.token:not(.ghost)')].map((t) => center(t).x);
+      drag.bottom = $('hand').getBoundingClientRect().top - 4;
+      drag.card = makeCard(def);
+      drag.card.classList.add('drag-card');
+      $('fx').append(drag.card);
+    }
+  } else if (kind === 'attack') G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint: attackHint(info) };
+  else G.sel = { mode: 'target', kind: 'power', source: id, targets: info.targets, hint: powerHint() };
   render();
 }
-
-let suppressClick = false, pressTimer = 0;
-$('battle').addEventListener('pointerdown', (e) => {
-  const tok = e.target.closest('.token');
-  clearTimeout(pressTimer);
-  if (!tok) return;
-  pressTimer = setTimeout(() => { suppressClick = true; inspectMinion(tok.dataset.id); }, 480);
-});
-for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'pointermove']) {
-  $('battle').addEventListener(t, (e) => { if (t !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressTimer); });
+function moveDrag(e) {
+  const d = drag;
+  aim.x = e.clientX; aim.y = e.clientY;
+  if (d.mode === 'aim') { updateTether(); return; }
+  const tilt = Math.max(-8, Math.min(8, (e.clientX - press.x0) * 0.03));
+  d.card.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%) rotate(${tilt.toFixed(1)}deg)`;
+  const over = e.clientY < d.bottom;
+  const slot = over && d.mode === 'place' ? d.centers.filter((x) => x < e.clientX).length : null;
+  if (over !== d.over || slot !== d.slot) { d.over = over; d.slot = slot; render(); }
 }
-$('battle').addEventListener('contextmenu', (e) => { if (e.target.closest('.token,.card')) e.preventDefault(); });
+function endDragVisuals(d) {
+  if (d.card) d.card.remove();
+  try { d.el.releasePointerCapture(d.pid); } catch { /* already released */ }
+  if (d.touch) aim.x = aim.y = null;
+}
+function dropDrag(e) {
+  const d = drag;
+  drag = null; press = null;
+  swallow = performance.now() + 350;
+  endDragVisuals(d);
+  if (d.mode === 'place') { if (d.over) afterSlot(d.id, d.slot); }
+  else if (d.mode === 'cast') { if (d.over) run({ type: 'play', card: d.id }); }
+  else {
+    const hit = charAt(e.clientX, e.clientY);
+    if (hit && G.sel) chooseTarget(hit);
+    G.sel = null;
+  }
+  render();
+}
+function cancelDrag() {
+  press = null;
+  clearTimeout(pressTimer);
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  swallow = performance.now() + 350;
+  endDragVisuals(d);
+  G.sel = null;
+  if (G.state) render();
+}
+battleEl.addEventListener('pointerdown', (e) => {
+  lastInput = 'pointer';
+  clearTimeout(pressTimer);
+  longFired = false;
+  if (!e.isPrimary || e.button > 0 || drag) return;
+  const tok = e.target.closest('.token');
+  if (tok) pressTimer = setTimeout(() => { longFired = true; press = null; inspectMinion(tok.dataset.id); }, 480);
+  const src = dragSource(e);
+  press = src ? { ...src, x0: e.clientX, y0: e.clientY, pid: e.pointerId } : null;
+});
+battleEl.addEventListener('pointermove', (e) => {
+  if (press && e.pointerId === press.pid) {
+    if (!drag) {
+      if (Math.hypot(e.clientX - press.x0, e.clientY - press.y0) < 9) return;
+      clearTimeout(pressTimer);
+      startDrag(e);
+    }
+    moveDrag(e);
+    return;
+  }
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressTimer);
+  if (e.pointerType === 'mouse' && G.sel && G.sel.mode === 'target') { aim.x = e.clientX; aim.y = e.clientY; aim.focusEl = null; updateTether(); }
+});
+battleEl.addEventListener('pointerup', (e) => {
+  clearTimeout(pressTimer);
+  if (longFired) { longFired = false; swallow = performance.now() + 350; }
+  if (drag && e.pointerId === drag.pid) dropDrag(e);
+  else if (press && e.pointerId === press.pid) press = null;
+});
+battleEl.addEventListener('pointercancel', () => cancelDrag());
+// Touch pointers start captured by the pressed child; moving capture to the source fires this for the child, which is not a cancel.
+battleEl.addEventListener('lostpointercapture', (e) => { if (drag && e.target === drag.el && e.pointerId === drag.pid) cancelDrag(); });
+battleEl.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+battleEl.addEventListener('contextmenu', (e) => { if (e.target.closest('.token,.card')) e.preventDefault(); });
+// passive inspection in the desktop rail
+battleEl.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && !drag) railShow(e.target.closest('.token, .card.in-hand, .hero')); });
+battleEl.addEventListener('focusin', (e) => {
+  if (lastInput !== 'key') return;
+  const t = e.target;
+  if (G.sel && G.sel.mode === 'target' && t.matches('.token, .hero')) { aim.focusEl = t; updateTether(); }
+  railShow(t.closest('.token, .card.in-hand, .hero'));
+});
 
-$('battle').addEventListener('click', (e) => {
-  if (suppressClick) { suppressClick = false; return; }
+battleEl.addEventListener('click', (e) => {
+  if (performance.now() < swallow) { swallow = 0; return; }
   if (!G.state) return;
   const sel = G.sel;
   const gap = e.target.closest('.gap');
@@ -634,26 +911,163 @@ $('battle').addEventListener('click', (e) => {
   const ch = e.target.closest('[data-id]');
   if (ch && (ch.classList.contains('token') || ch.classList.contains('hero'))) { tapChar(ch.dataset.id); return; }
   const card = e.target.closest('.card.in-hand');
-  if (card) { if (sel) G.sel = null; inspectCard(card.dataset.iid); return; }
+  if (card) {
+    if (sel) G.sel = null;
+    // keyboard and mouse users can reach every card directly; touch on a crowded fan gets the picker
+    if (G.crowded && e.detail > 0) openPicker(card.dataset.iid); else inspectCard(card.dataset.iid);
+    return;
+  }
   if (sel && !e.target.closest('button')) clearSel();
 });
 $('btn-cancel').onclick = () => clearSel();
 $('btn-end').onclick = () => { G.sel = null; run({ type: 'end' }); };
 $('btn-menu').onclick = openMenu;
-$('btn-ledger').onclick = () => openLedger();
+function toggleSide() {
+  const closed = battleEl.classList.toggle('ledger-closed');
+  $('btn-ledger').setAttribute('aria-expanded', String(!closed));
+  if (G.state) render();
+}
+$('btn-ledger').onclick = () => (desktop.matches ? toggleSide() : openLedger());
+$('sl-close').onclick = toggleSide;
+
+// ---------- keyboard ----------
+// Arrows move between the zones of the table, Enter/Space activate, Escape cancels.
+function zones() {
+  const q = (s) => [...battleEl.querySelectorAll(s)].filter((el) => !el.disabled && el.getClientRects().length);
+  if (G.sel && G.sel.mode === 'place') return [q('.gap'), q('#btn-cancel')].filter((z) => z.length);
+  return [q('#btn-menu, #btn-ledger'), q('#zone-1 .hero, #zone-1 .power'), q('#row-1 .token'), q('#row-0 .token:not(.ghost)'),
+    q('#zone-0 .hero, #zone-0 .power, #btn-end'), q('#hand .card')].filter((z) => z.length);
+}
+function moveFocus(dir) {
+  const fwd = dir === 'Right' || dir === 'Down', a = document.activeElement;
+  if (G.sel && G.sel.mode === 'target') {
+    const list = legalEls();
+    if (!list.length) return false;
+    const i = list.indexOf(a);
+    list[i < 0 ? 0 : (i + (fwd ? 1 : -1) + list.length) % list.length].focus({ preventScroll: true });
+    return true;
+  }
+  const zs = zones(), zi = zs.findIndex((z) => z.includes(a));
+  if (!zs.length) return false;
+  if (zi < 0) { zs[zs.length - 1][0].focus({ preventScroll: true }); return true; }
+  const z = zs[zi], i = z.indexOf(a);
+  if (dir === 'Left' || dir === 'Right') { const n = z[i + (fwd ? 1 : -1)]; if (n) n.focus({ preventScroll: true }); return true; }
+  const nz = zs[zi + (fwd ? 1 : -1)];
+  if (!nz) return true;
+  const x = center(a).x;
+  nz.reduce((best, el) => (Math.abs(center(el).x - x) < Math.abs(center(best).x - x) ? el : best)).focus({ preventScroll: true });
+  return true;
+}
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (dismissSheet() || deckEscape()) return;
-  if (G.sel) clearSel();
+  if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt' && e.key !== 'Meta') lastInput = 'key';
+  if (e.key === 'Escape') {
+    if (drag) { cancelDrag(); return; }
+    if (dismissSheet() || deckEscape()) return;
+    if (G.sel) clearSel();
+    return;
+  }
+  if (document.body.dataset.screen !== 'battle' || sheetOpen() || !G.state || drag || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.startsWith('Arrow')) { if (moveFocus(e.key.slice(5))) e.preventDefault(); return; }
+  const k = e.key.toLowerCase(), a = document.activeElement;
+  if (k === 'e') { if (!$('btn-end').disabled) $('btn-end').click(); return; }
+  if (k === 'l') { openLedger(); return; }
+  if (k === 'i' && a && a.closest('#battle')) {
+    if (a.classList.contains('token')) inspectMinion(a.dataset.id);
+    else if (a.classList.contains('hero')) inspectKeeper(+a.dataset.id[1]);
+    else if (a.classList.contains('in-hand')) inspectCard(a.dataset.iid);
+  }
 });
 let resizeTimer = 0;
 addEventListener('resize', () => {
+  cancelDrag();
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (G.sel && G.sel.mode === 'place') render(); }, 80);
+  resizeTimer = setTimeout(() => { if (G.state && document.body.dataset.screen === 'battle') render(); }, 80);
 });
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancelDrag(); });
+
+// ---------- desktop rail inspection ----------
+function minionTags(m, def) {
+  const tags = [];
+  if (m.guard) tags.push('Guard');
+  if (m.shell) tags.push('Shell');
+  if (m.temp) tags.push(`+${m.temp} attack this turn`);
+  if (m.hp < m.maxHp) tags.push(`Damaged ${m.hp}/${m.maxHp}`);
+  if (def.kw.includes('shell') && !m.shell) tags.push('Shell broken');
+  if (m.sleeping) tags.push('Resting');
+  return tags;
+}
+const tagsHtml = (tags) => (tags.length ? `<p class="tags">${tags.map((t) => `<span>${t}</span>`).join('')}</p>` : '');
+function railIdle() {
+  const box = $('rail-inspect');
+  box.dataset.key = '';
+  box.innerHTML = `<p class="rail-hint">${T.railHint}</p><p class="rail-hint">${T.keysHint}</p>`;
+}
+let railEl = null;
+function railShow(el) {
+  if (!el || !desktop.matches || !G.view) return;
+  railEl = el;
+  const box = $('rail-inspect'), v = G.view;
+  let html = '', card = null, sig = '';
+  if (el.classList.contains('hero')) {
+    const pl = +el.dataset.id[1], q = v.players[pl], k = KEEPERS[q.keeper];
+    sig = `h${pl}:${q.hero.hp}:${q.hero.armor}`;
+    html = `<span class="k-big crew-${k.crew}">${keeperArt(k.id)}</span><h3>${k.name}<small>${pl === G.human ? 'Your keeper' : 'Enemy keeper'} · ${k.crewName} crew</small></h3>`
+      + tagsHtml([`Health ${Math.max(q.hero.hp, 0)}/${q.hero.maxHp}`, ...(q.hero.armor ? [`Armor ${q.hero.armor}`] : [])])
+      + `<ul class="gloss"><li><b>${k.power.name}</b> (${k.power.cost}) ${k.power.text}</li></ul>`;
+  } else if (el.classList.contains('token')) {
+    const c = E.findChar(v, el.dataset.id);
+    if (!c || c.kind !== 'minion') return;
+    const m = c.obj, def = CARDS[m.id], stats = { atk: E.atkOf(m), hp: m.hp, maxHp: m.maxHp };
+    sig = `${m.iid}:${stats.atk}:${m.hp}:${m.maxHp}:${m.guard}:${m.shell}:${m.sleeping}`;
+    card = makeCard(def, 'div', stats);
+    html = `<p class="i-type">${c.pl === G.human ? 'Your' : 'Enemy'} ${T.minion.toLowerCase()}</p>${tagsHtml(minionTags(m, def))}<ul class="gloss">${glossary(def, m)}</ul>`;
+  } else {
+    const c = v.players[G.human].hand.find((x) => x.iid === el.dataset.iid);
+    if (!c) return;
+    const def = CARDS[c.id], info = G.busy ? { ok: false, reason: 'notYourTurn' } : E.playInfo(G.state, G.human, c.iid);
+    sig = `${c.iid}:${info.ok}:${info.reason}`;
+    card = makeCard(def);
+    html = `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell} · in hand</p><ul class="gloss">${glossary(def)}</ul>${info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`}`;
+  }
+  if (box.dataset.key === sig) return;
+  box.dataset.key = sig;
+  box.innerHTML = html;
+  if (card) { card.classList.add('full'); box.prepend(card); }
+}
+
+// ---------- expanded hand picker ----------
+function openPicker(focusIid) {
+  const p = G.view.players[G.human];
+  const n = h('div', 'picker', `<h2>${T.yourHand}<small>${T.handMeta(p.hand.length, p.mana + p.bonus)} · ${T.pickerHint}</small></h2><div class="pk-strip" role="list"></div><div class="btn-row"><button class="btn" data-close>${T.close}</button></div>`);
+  const strip = n.querySelector('.pk-strip');
+  let focusItem = null;
+  for (const c of p.hand) {
+    const def = CARDS[c.id], info = G.busy ? { ok: false, reason: 'notYourTurn' } : E.playInfo(G.state, G.human, c.iid);
+    const item = h('div', 'pk-item' + (info.ok ? ' ok' : ''));
+    item.setAttribute('role', 'listitem');
+    item.dataset.iid = c.iid;
+    const b = makeCard(def, 'button');
+    b.classList.add('full');
+    b.setAttribute('aria-label', cardLabel(def) + ' Details.');
+    b.onclick = () => inspectCard(c.iid, () => openPicker(c.iid));
+    const play = h('button', 'btn primary', `${T.playCard} · ${def.cost}`);
+    play.type = 'button';
+    play.dataset.play = '';
+    play.disabled = !info.ok;
+    play.setAttribute('aria-label', `${T.playCard} ${def.name}`);
+    play.onclick = () => { closeSheet(); beginPlay(c.iid); };
+    item.append(b, play);
+    if (!info.ok) { const why = h('small', 'pk-why'); why.textContent = reasonText(info.reason); item.append(why); }
+    strip.append(item);
+    if (c.iid === focusIid) { focusItem = item; (info.ok ? play : b).dataset.focus = ''; }
+  }
+  n.querySelector('[data-close]').onclick = closeSheet;
+  openSheet(n, { cls: 'wide bottom', label: T.yourHand });
+  if (focusItem) strip.scrollLeft = focusItem.offsetLeft - (strip.clientWidth - focusItem.offsetWidth) / 2;
+}
 
 // ---------- inspection ----------
-function inspectCard(iid) {
+function inspectCard(iid, back) {
   const s = G.view, c = s.players[G.human].hand.find((x) => x.iid === iid);
   if (!c) return;
   const def = CARDS[c.id];
@@ -664,9 +1078,9 @@ function inspectCard(iid) {
   n.append(big);
   const side = h('div', 'i-side', `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell}${def.generated ? ' · ' + T.generated : ''}</p><ul class="gloss">${glossary(def)}</ul>`
     + (info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`)
-    + `<div class="btn-row"><button class="btn" data-close>${T.close}</button><button class="btn primary" data-play ${info.ok ? 'data-focus' : 'disabled'}>${T.playCard} · ${def.cost}</button></div>`);
+    + `<div class="btn-row"><button class="btn" data-close ${info.ok ? '' : 'data-focus'}>${back ? T.back : T.close}</button><button class="btn primary" data-play ${info.ok ? 'data-focus' : 'disabled'}>${T.playCard} · ${def.cost}</button></div>`);
   n.append(side);
-  side.querySelector('[data-close]').onclick = closeSheet;
+  side.querySelector('[data-close]').onclick = back || closeSheet;
   side.querySelector('[data-play]').onclick = () => { closeSheet(); beginPlay(iid); };
   openSheet(n, { label: def.name });
 }
@@ -678,12 +1092,7 @@ function inspectMinion(id, why) {
   const big = makeCard(def, 'div', { atk: E.atkOf(m), hp: m.hp, maxHp: m.maxHp });
   big.classList.add('full', 'big');
   n.append(big);
-  const tags = [];
-  if (m.guard) tags.push('Guard');
-  if (m.shell) tags.push('Shell');
-  if (m.temp) tags.push(`+${m.temp} attack this turn`);
-  if (m.hp < m.maxHp) tags.push(`Damaged ${m.hp}/${m.maxHp}`);
-  if (def.kw.includes('shell') && !m.shell) tags.push('Shell broken');
+  const tags = minionTags(m, def);
   const side = h('div', 'i-side', `<p class="i-type">${c.pl === G.human ? 'Your' : 'Enemy'} ${T.minion.toLowerCase()}${def.generated ? ' · ' + T.generated : ''}</p>`
     + (tags.length ? `<p class="tags">${tags.map((t) => `<span>${t}</span>`).join('')}</p>` : '')
     + `<ul class="gloss">${glossary(def, m)}</ul>${why ? `<p class="why">${why}</p>` : ''}<div class="btn-row"><button class="btn" data-close data-focus>${T.close}</button></div>`);
@@ -744,8 +1153,8 @@ function openLedger(back) {
   const ol = n.querySelector('ol');
   let last = null;
   for (const e of G.log) {
-    const tag = e.side == null ? 'Setup' : `${T.turnN(e.turn)} · ${e.side === G.human ? 'You' : 'Opponent'}`;
-    if (tag !== last) { ol.append(h('li', 'l-head ' + (e.side === G.human ? 'mine' : e.side == null ? '' : 'theirs'), tag)); last = tag; }
+    const tag = ledgerTag(e);
+    if (tag !== last) { ol.append(h('li', 'l-head ' + ledgerCls(e), tag)); last = tag; }
     const li = h('li', 'l-line'); li.textContent = e.text; ol.append(li);
   }
   if (!G.log.length) ol.append(h('li', 'l-line', T.emptyLedger));
@@ -763,7 +1172,10 @@ function showResult() {
     <h2>${key === 'win' ? T.victory : key === 'lose' ? T.defeat : T.draw}</h2>
     <p class="r-why">${T.resultReason[s.reason][key]}</p>
     <p class="r-meta">${a.name} · ${esc(s.players[me].deckName)} vs ${b.name} · ${esc(s.players[1 - me].deckName)}<br>${s.turn} turns · health ${Math.max(s.players[me].hero.hp, 0)} to ${Math.max(s.players[1 - me].hero.hp, 0)}</p>
+    <div class="r-last"><h3>${T.finalExchange}</h3><ol></ol></div>
     <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="edit">${T.editDeck}</button><button class="btn" data-a="home">${T.home}</button></div>`);
+  const last = n.querySelector('.r-last ol');
+  for (const e of G.log.slice(-5)) { const li = h('li', ledgerCls(e)); li.textContent = e.text; last.append(li); }
   n.onclick = (e) => {
     const act = e.target.dataset && e.target.dataset.a;
     if (act === 'rematch') { closeSheet(); startMatch(); }
@@ -774,6 +1186,7 @@ function showResult() {
   openSheet(n, { dismiss: false, cls: 'narrow', label: T.victory });
 }
 
+railIdle();
 initDeckUi({ lib: LIB, startMatch, goHome, renderHome });
 showScreen('home');
 renderHome();

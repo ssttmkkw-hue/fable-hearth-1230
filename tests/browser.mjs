@@ -12,13 +12,15 @@ const check = (ok, msg) => { if (!ok) problems.push(msg); };
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const page = await browser.newPage();
 await page.setViewport({ width: +W, height: +H, deviceScaleFactor: 1, hasTouch: +W < 900, isMobile: +W < 900 });
-page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
+page.on('pageerror', (e) => { problems.push('pageerror: ' + e.message); console.error('pageerror:', e.stack || e.message); });
 page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
 page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) problems.push('external request: ' + r.url()); });
 const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-${name}.png` }); };
 const idle = () => page.waitForFunction(() => !window.__wh.busy || (window.__wh.state && window.__wh.state.phase === 'over'), { timeout: 60000, polling: 50 }).catch(async (e) => {
   const d = await page.evaluate(() => ({ seed: window.__wh.seed, phase: window.__wh.state.phase, active: window.__wh.state.active, turn: window.__wh.state.turn, status: document.getElementById('status').textContent, acts: window.__wh.actions.slice(-4), fx: document.getElementById('fx').innerHTML.slice(0, 300), overlay: !document.getElementById('overlay').hidden }));
-  console.log('STALL', JSON.stringify(d));
+  // Are page timers alive? A frozen page (throttled or backgrounded) is not a game bug.
+  const timers = await Promise.race([page.evaluate(() => new Promise((r) => setTimeout(() => r('timers run'), 200))), wait(3000).then(() => 'timers frozen')]);
+  console.log('STALL', JSON.stringify(d), timers, JSON.stringify(problems));
   if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-stall.png` });
   throw e;
 });
@@ -54,7 +56,7 @@ const inView = async (sel, where) => check(await page.evaluate((s) => {
 
 async function playMatch(label, { concedeAt = 0 } = {}) {
   await idle();
-  let guard = 0, covered = 0, maxBoard = 0, maxHand = 0;
+  let guard = 0, covered = 0, maxBoard = 0, maxHand = 0, pickers = 0;
   for (;;) {
     if (++guard > 600) { problems.push('stall in ' + label); break; }
     const st = await page.evaluate(async () => {
@@ -80,7 +82,8 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
     else {
       if (await tap(`.card.in-hand[data-iid="${a.card}"]`) === 'covered') covered++;
       await page.waitForSelector('[data-play]');
-      await tap('[data-play]');
+      // a crowded fan opens the hand picker first; play the same card from there
+      if (await page.$('.picker')) { pickers++; await tap(`.pk-item[data-iid="${a.card}"] [data-play]`); } else await tap('[data-play]');
       if (await page.$('.gap')) await tap(`.gap[data-gap="${a.slot}"]`);
       if (a.target) await tap(`#battle [data-id="${a.target}"]`);
     }
@@ -89,7 +92,7 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
   }
   await page.waitForSelector('.result', { timeout: 15000 });
   const r = await page.evaluate(() => ({ winner: window.__wh.state.winner, turns: window.__wh.state.turn, reason: window.__wh.state.reason, seed: window.__wh.seed, title: document.querySelector('.result h2').textContent, log: window.__wh.log.length }));
-  notes.push({ label, ...r, coveredHandTaps: covered, maxBoard, maxHand });
+  notes.push({ label, ...r, coveredHandTaps: covered, pickerPlays: pickers, maxBoard, maxHand });
   await shot(label + '-result');
   return r;
 }
