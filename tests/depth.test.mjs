@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: sixteen more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: eighteen more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 16);
+  eq(recipes.length, 18);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: sixteen more legal lists, immutable, playable and selectable like
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 18, 'eighteen different sample lists');
+  eq(new Set(names).size, 20, 'twenty different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 18);
+  eq(lib.catalog().length, 20);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -245,7 +245,17 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
   const styles = new Set();
   for (const d of [...D.presetDecks(), ...D.recipeDecks()]) {
     const a = analyze(d);
-    if (/salvage/.test(d.style)) {
+    if (/ and /.test(d.style)) {
+      // the two round 15 lists join two keywords: four cards of each, and the advice speaks to both
+      // (a plan note, or the honest tip that the list is thin for that keyword)
+      const pairs = { grit: /^grit/, resound: /^res/, vigil: /^vig/, flotilla: /^flot/ };
+      const keys = Object.keys(pairs).filter((k) => d.style.includes(k));
+      eq(keys.length, 2, d.name);
+      for (const k of keys) {
+        assert.ok(a.counts[k] >= 4, d.name + ' ' + k);
+        assert.ok(a.notes.some((n) => pairs[k].test(n.code)), d.name + ' advice mentions ' + k + ': ' + JSON.stringify(a.notes.map((n) => n.code)));
+      }
+    } else if (/salvage/.test(d.style)) {
       // the two round 9 lists are sold on their mechanic, and the advice must find it
       assert.ok(a.notes.some((n) => n.code === 'salvagePlan'), d.name + ' reads as a Salvage list');
       assert.ok(a.counts.salvage >= 4, d.name);

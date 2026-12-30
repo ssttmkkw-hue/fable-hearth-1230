@@ -992,3 +992,59 @@ Source: no new Codex review was in `docs/` at the start of this round; the newes
 ### Next concrete task
 
 Round 15 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger, Quick Hands, Anvil Chorus and Lantern Parade up) by changing lists rather than adding a twelfth keyword, show a cue before an attack that will set off an enemy Grit minion, teach the bot to hold a conditional card when its partner is one turn away, and give minion deaths and the result screen the level of effect the other moments now have.
+
+## Round 15 of 17 · No review prompt left: player feedback of 2026-12-31 (two-keyword lists, list balance, Grit warning, death and result effects) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` and the round 14 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Two lists that join two keywords each** (`js/cards.js`), twenty lists in all, no new card:
+  - Struck Bell (Kiln, Grit and Resound): `K16 K18 N30 K08 K04 K03 N28 K09 N10 N15 K12 K11`. One Kiln Spill hurts Clinker Boar and Flint Urchin (Grit) and is heard by Anvil Chorister and Tuning Crab (Resound).
+  - Moored Fleet (Tide, Vigil and Flotilla): `T17 N29 T15 N27 N07 N03 N20 T03 T05 T08 N22 N05`. A wide row that sits still: Scribe and Heron pay each turn, Cantor shells the watchers.
+  Both can be played, copied and chosen for the opponent.
+- **List balance, one card each**: Slow Forge (Mooring Ox → Ferry Beetle), Bellstorm (Quick Temper → Signal Needle), Anvil Chorus (Quick Temper → Foundry Comet), Lantern Parade (Ferry Beetle → Furnace Courier). The two blurbs that named a removed card were rewritten. No card's numbers changed.
+- **Grit warning** (`js/ui.js`, `css/style.css`): while an attack, a damage spell, a damaging Arrival or the keeper's power is being aimed, every enemy Grit minion that is a legal target and would survive that blow wears a red "Grit!" tag, and the status line adds "red tag: it survives and its Grit pays". A blow that kills, or one a Shell would absorb, shows no tag. This closes the round 14 limit "nothing warns a player before an attack that will set off an enemy Grit minion".
+- **Minion death**: with up to three deaths in one batch, the token is cut on a slant by a white line and its two halves tip apart and fall; up to five deaths each send up a wisp in the crew's colour; all deaths throw a few crew particles upward. The earlier paper sparks and the Last Light mark are unchanged.
+- **Result sheet**: behind a win, slow rays turn behind the portraits and sixteen lanterns in the winner's colour rise through the sheet; behind a loss, twelve ash flakes drift down. Each runs twice and stops. A solved challenge gets the lanterns as well. Pointer-transparent, behind the text.
+- Reduced motion keeps the tag and drops the halves, cut, wisps, lanterns, ash and rays.
+- **Challenge** (`js/puzzles.js`), fifteen in all: Mind the Boar (win, level 2). The solver has 2 health; a guarding Clinker Boar stands in front of a keeper at 5. Only Breakwater Ram kills the Boar outright; any smaller blow on it (Spark Tongs, Hot Rivet, the Beetle) sets off its Grit and loses at once. The test walks every line of the turn.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Candidates, one list against all the others, 20 games a cell (about ±3 points overall):
+  - Slow Forge: Roc → Spark Tongs 41.2; Barge → Lynx 61.2; **Ox → Ferry Beetle 55.0**; Whale → Heron 55.3.
+  - Bellstorm: **Quick Temper → Signal Needle 48.8**; Squall Skiff → Comet 43.2; Temper → Cinder Net and Skiff → Finch 43.5; Temper → Wick Basket and Skiff → Chime Captain 51.2 (not taken: it removes the neutral Slipstream card).
+  - Anvil Chorus: **Temper → Comet 55.6**; with Knotmouse and Kiln Spill as well 49.7. Lantern Parade: Beetle → Bellows Moth 45.3; **Beetle → Furnace Courier 55.3**.
+  - Kiln two-keyword drafts: Grit and Resound with eight spells 33.9 and 31.4; with Courier and Barge 59.2; with a third Resound pair for Barge 40.3; **with Tuning Crab for Courier 51.9 (shipped)**. Flotilla and Salvage 56.1 (100% against Quick Hands, 25% against three lists: not taken). Slipstream and Resound 45.6. Vigil and Grit 40.8.
+  - Tide Vigil and Flotilla drafts: with Sluice Gate, Muster and Paperwork Drake 59.4; Pup for Muster 40.3 and 41.4; Dew Collector for Sluice Gate 53.3 (not taken: the deck advice warns that it has no answer to any minion); **Ferry Beetle for the Drake 46.9 (shipped)**.
+- `node tests/sim-archetypes.mjs 20` (twenty lists, 20 games a cell, 0 failures, 200 s): Festival Rush 51.3, Long Watch 56.1, Quick Hands 41.3, **Slow Forge 53.2** (was 61.8), Deep Ledger 43.7, Glass Tide 46.6, Ash Exchange 47.6, Wrecklight Watch 49.2, **Bellstorm 45.0** (was 35.9), Rainwake Choir 45.0, **Lantern Parade 53.9** (was 42.1), Pennant Fleet 50.3, **Anvil Chorus 48.7** (was 42.1), Reedsong 57.1, Banked Fire 48.9, Still Water 50.0, Clinker Line 56.1, Saltback Wall 54.5, **Struck Bell 52.4, Moored Fleet 49.2**. The spread is 41.3 to 57.1 (round 14: 35.9 to 61.8). Median 25.9 turns, first seat 53.3%, 8.7% of games end by fatigue.
+- Single cells are still lopsided at this sample: Struck Bell 20% against Clinker Line and 70% against Glass Tide; Moored Fleet 15% against Reedsong and Saltback Wall, 75% against Festival Rush; Slow Forge 95% against Glass Tide; Bellstorm 90% against Quick Hands and 20% against Long Watch.
+
+### Tests run and observed results
+
+- `npm test`: **261 passed, 0 failed** (was 257). New file `tests/hybrid.test.mjs`, 4 tests: the two new lists (four cards of each keyword, valid, no advice warnings), the four changed lists and a check that no changed or new blurb names a card the list does not hold, twenty bot duels with the new lists, and Mind the Boar against every line of the turn (a win never touches the Boar with anything but the Ram). Older files had counts updated (twenty lists, eighteen recipes, fifteen challenges); `depth.test` gained a branch for two-keyword styles; `slipstream.test` expects Bellstorm's Spark Tongs and Soloist combo now that Quick Temper has left the list.
+- New `tests/finish-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers the tag on the two Grit minions a 2-attack attacker would leave standing and not on the one it would kill, the written tag and the status line, no tag for a 5-attack attacker, the tag on all three for the power, cancelling; one death (two halves, one cut, one wisp) and four deaths (four wisps, no halves) and cleanup; the win sheet (sixteen lanterns, rays, Rematch on screen and hit by a tap at its centre, no sideways scroll), a rematch without leftovers, the loss sheet (twelve flakes, no rays); all of it again with reduced motion (tag kept, no decoration); eighteen recipes with the two new ones; and Mind the Boar through the page (tag for the Beetle, none for the Ram, failed by the trap, solved by the solution, lanterns only behind the solved sheet, stored).
+- Regressions at 390×844, **0 problems, each on its first run**: `grit-browser`, `vigil-browser`, `resound-browser`, `flotilla-browser`, `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `table-browser`, `presentation-browser` (frame pacing included; load average 5 to 15 during the run); `browser` (a full match per starter) at 1440×900. `recipe-duel-browser` played full duels through the page with Struck Bell and Moored Fleet: both reached the result sheet.
+- After that pass two small things changed: the status-line wording was shortened ("red tag: Grit pays") because the longer text was clipped on the 844×390 landscape screen, and the result decoration was trimmed because it added 16 px of scroll to the sheet at 320×568 (measured: scroll height 718 with it, 702 without, 702 after the fix). Rerun after those two changes, 0 problems: `finish-browser` at 390×844, 320×568 and 844×390, `table-browser` at 390×844, `grit-browser` at 320×568, `browser` at 1440×900, and `npm test`. The other suites were not rerun after them.
+- Stale expectations updated before the run, not failures of the build: recipe counts in six keyword suites and `depth-browser`, the home challenge count in four suites, the recipe list in `recipe-duel-browser`.
+- Looked at by eye: the tag and status line at 390×844, 320×568 and 844×390; a contact sheet of ten frames during a death (cut, halves falling, wisp rising); the win sheet at 1.5 s and 3 s (rays and lanterns), the loss sheet, the solved-challenge sheet and Mind the Boar at 320×568. The loss sheet was captured before its flakes had appeared, so the ash itself was counted by the test but not seen in a frame.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- No new keyword and no new card this round. Both new lists reuse existing cards.
+- The deck advice treats the two new lists as short of one of their two plans and says so on the list itself: Struck Bell gets the tips "few spells for Resound" and "row-wide bonuses need a crowd"; Moored Fleet gets "few Guards for the watchers". These are tips, not warnings, and they are accurate.
+- Quick Hands (41.3%) and Deep Ledger (43.7%) were not touched and are now the weakest lists; Reedsong (57.1%) and Long Watch and Clinker Line (56.1%) the strongest.
+- The Grit tag covers enemy minions only. It does not mark the player's own Grit minions when a spell such as Kiln Spill would set them off, and it does not cover row-wide spells, which have no target to aim.
+- The bot was not changed: it still does not hold Flotilla, Slipstream, Salvage or Resound cards for a better turn (carried over from rounds 11 to 14).
+- The death halves are skipped when four or more minions die at once, so a sweep looks the same as before apart from the wisps.
+- Carried over: Squall Skiff is weak without its bonus; first-game tips do not mention the conditional keywords; the Combos panel describes two-card plays only.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/finish-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows twelve recipes (`struck`, `moored`).
+
+### Next concrete task
+
+Round 16 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: a twelfth keyword with its cards, art, two lists and a challenge (rounds 9 to 14 are the pattern), a bot that holds a conditional card when its partner is one turn away, and one card each for Quick Hands and Deep Ledger. Round 17 is the last: leave it for a full-size regression at all five viewports, the README and a final balance table rather than new mechanics.

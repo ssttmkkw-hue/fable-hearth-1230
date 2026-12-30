@@ -1128,3 +1128,37 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .ash-flake:nth-child(3n) { width: 5px; height: 4px; background: #a79bc8; }
 .ring.ashring { border: 3px solid #b9a0ff; box-shadow: 0 0 14px #7a5cff, inset 0 0 10px #7a5cff88; --to: 6; }
 @media (prefers-reduced-motion: reduce) { .token.bracing, .token.bracing .t-grit, .chip.hollow, #my-deck.hollow, #opp-deck.hollow { animation: none; } }
+
+/* ---------- Round 15: Grit warning, minion deaths, result sheet ---------- */
+/* an enemy Grit minion that would survive the blow being aimed: a red tag over its scratch marks */
+.token.grit-warn::after { content: "Grit!"; position: absolute; left: 50%; top: -30%; translate: -50% 0; z-index: 5; padding: 1px 6px 2px; border-radius: 6px 6px 6px 1px; font: 800 .62rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #fff4ee; background: #c2321f; border: 1.5px solid #ffb199; box-shadow: 0 2px 6px #000a; pointer-events: none; white-space: nowrap; animation: gritWarn .9s ease-in-out infinite alternate; }
+.token.grit-warn .t-grit { box-shadow: 0 0 8px 2px #ff5a3c; }
+.token.grit-warn .t-frame { border-color: #ff7a5c; }
+@keyframes gritWarn { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+/* a death: the token is cut on a slant, the halves fall away, a wisp of crew light rises */
+.token.dying.cleft { animation: none; opacity: 0; }
+.death-half { position: fixed; display: block; overflow: hidden; border-radius: 50% 50% 14% 14% / 36% 36% 10% 10%; border: 2.5px solid var(--brass); background: #000; pointer-events: none; will-change: transform, opacity; }
+.death-half span { position: absolute; inset: 0; }
+.death-half.s0 { clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%); transform-origin: 20% 100%; }
+.death-half.s1 { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); transform-origin: 80% 100%; }
+.death-cut { position: fixed; width: 3px; height: var(--h, 80px); margin: calc(var(--h, 80px) / -2) 0 0 -1.5px; border-radius: 2px; background: linear-gradient(#fff0, #fff 20%, #fff 80%, #fff0); box-shadow: 0 0 10px 2px #fff8; rotate: 13deg; pointer-events: none; animation: deathCut 260ms ease-out both; }
+@keyframes deathCut { 0% { transform: scaleY(0); opacity: 1; transform-origin: 50% 0; } 45% { transform: scaleY(1); opacity: 1; transform-origin: 50% 0; } 100% { transform: scaleY(1) scaleX(.2); opacity: 0; } }
+.death-wisp { position: fixed; width: 14px; height: 20px; margin: -10px 0 0 -7px; border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%; pointer-events: none; background: radial-gradient(circle at 50% 62%, #fff 0 22%, #ffe2a0 40%, #ffb34700 72%); filter: drop-shadow(0 0 6px #ffd98a); animation: deathWisp 620ms ease-out both; will-change: transform, opacity; }
+.death-wisp.kiln { background: radial-gradient(circle at 50% 62%, #fff 0 22%, #ffb347 40%, #ff5a2e00 72%); filter: drop-shadow(0 0 6px #ff7a2e); }
+.death-wisp.tide { background: radial-gradient(circle at 50% 62%, #fff 0 22%, #9ff5ea 40%, #36e0d000 72%); filter: drop-shadow(0 0 6px #36e0d0); }
+@keyframes deathWisp { 0% { transform: translate(0, 6px) scale(.4); opacity: 0; } 25% { transform: translate(calc(var(--sway, 8px) * .6), -10px) scale(1.1); opacity: 1; } 60% { transform: translate(calc(var(--sway, 8px) * -.5), -34px) scale(.9); opacity: .9; } 100% { transform: translate(var(--sway, 8px), -58px) scale(.5); opacity: 0; } }
+/* result sheet: lanterns rise behind a win, ash drifts behind a loss; each runs twice and is gone */
+.result { position: relative; isolation: isolate; }
+.r-fx { position: absolute; inset: -16px -16px 0; z-index: -1; overflow: hidden; pointer-events: none; border-radius: 18px; }
+.r-fx i { position: absolute; bottom: -24px; width: 10px; height: 14px; opacity: 0; will-change: transform, opacity; animation: lanternRise 3.4s linear 2 both; }
+.r-fx.win i { border-radius: 40% 40% 30% 30%; background: linear-gradient(#fff3cf, #ffb347 55%, #e8742e); box-shadow: 0 0 10px 3px #ffb34788; }
+.r-fx.win.crew-tide i { background: linear-gradient(#eafffb, #6fe6d8 55%, #1fa89c); box-shadow: 0 0 10px 3px #36e0d088; }
+.r-fx.win i.v1 { width: 7px; height: 10px; } .r-fx.win i.v2 { width: 5px; height: 5px; border-radius: 50%; background: #fff8e2; }
+@keyframes lanternRise { 0% { transform: translate(0, 0) scale(.7); opacity: 0; } 12% { opacity: .9; } 55% { transform: translate(var(--sway, 10px), -46vh) scale(1); opacity: .75; } 100% { transform: translate(calc(var(--sway, 10px) * -.6), -88vh) scale(.8); opacity: 0; } }
+.r-fx.lose i { top: -20px; bottom: auto; width: 6px; height: 6px; border-radius: 40% 60% 50% 50%; background: linear-gradient(135deg, #d8c8ff, #5a4a7a); animation-name: ashFall; }
+.r-fx.lose i.v1 { width: 4px; height: 4px; } .r-fx.lose i.v2 { width: 8px; height: 5px; }
+@keyframes ashFall { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0; } 15% { opacity: .7; } 100% { transform: translate(var(--sway, 10px), 70vh) rotate(260deg); opacity: 0; } }
+.r-rays { position: absolute; left: 50%; top: 58px; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%; background: repeating-conic-gradient(from 0deg, #ffe27a2e 0 9deg, #ffe27a00 9deg 24deg); -webkit-mask: radial-gradient(circle, #000 12%, #0000 68%); mask: radial-gradient(circle, #000 12%, #0000 68%); animation: rRays 7s linear both; }
+.r-fx.crew-tide .r-rays { background: repeating-conic-gradient(from 0deg, #8ffff02e 0 9deg, #8ffff000 9deg 24deg); }
+@keyframes rRays { 0% { transform: rotate(0deg) scale(.5); opacity: 0; } 8% { transform: rotate(8deg) scale(1); opacity: 1; } 85% { opacity: 1; } 100% { transform: rotate(100deg) scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .token.grit-warn::after { animation: none; } .r-fx, .death-half, .death-cut, .death-wisp { display: none; } }

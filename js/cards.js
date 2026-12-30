@@ -150,7 +150,8 @@ export const RECIPES = Object.freeze({
   'recipe-iva-forge': {
     id: 'recipe-iva-forge', keeper: 'iva', name: 'Slow Forge', style: 'Kiln control',
     blurb: 'Sweep small boards with Kiln Spill, sit behind Guards, keep drawing and finish with the Roc and the Comet. Hard on rows of small minions, short of answers against a list that out-draws it.',
-    cards: twice('N01 N09 K08 N10 N11 N13 N15 N17 K11 K12 N21 N24'),
+    // Round 15 balance: Mooring Ox became Ferry Beetle (62% in the round 14 matrix).
+    cards: twice('N01 N09 K08 N10 N11 N13 N05 N17 K11 K12 N21 N24'),
   },
   'recipe-oru-value': {
     id: 'recipe-oru-value', keeper: 'oru', name: 'Deep Ledger', style: 'Tide value',
@@ -179,8 +180,9 @@ export const RECIPES = Object.freeze({
   // against the eight earlier lists; these won 48% and 51% on the same test (docs/progress.md, round 10).
   'recipe-iva-bell': {
     id: 'recipe-iva-bell', keeper: 'iva', name: 'Bellstorm', style: 'Kiln spells',
-    blurb: 'Spell first, Slipstream minion second: Quick Temper, Spark Tongs or Tin Parade, then Furnace Soloist for 2 at the keeper or Squall Skiff with a Shell. Spend every cheap spell early and the payoffs arrive plain. A wall of Guards outlasts it.',
-    cards: twice('K01 K02 K03 K04 K05 K06 K09 K10 K11 K14 N16 N26'),
+    blurb: 'Spell first, Slipstream minion second: Signal Needle, Spark Tongs or Tin Parade, then Furnace Soloist for 2 at the keeper or Squall Skiff with a Shell. Spend every cheap spell early and the payoffs arrive plain. A wall of Guards outlasts it.',
+    // Round 15 balance: Quick Temper became Signal Needle (36% in the round 14 matrix).
+    cards: twice('K01 N08 K03 K04 K05 K06 K09 K10 K11 K14 N16 N26'),
   },
   'recipe-oru-choir': {
     id: 'recipe-oru-choir', keeper: 'oru', name: 'Rainwake Choir', style: 'Tide spells',
@@ -191,7 +193,8 @@ export const RECIPES = Object.freeze({
   'recipe-iva-parade': {
     id: 'recipe-iva-parade', keeper: 'iva', name: 'Lantern Parade', style: 'Kiln flotilla',
     blurb: 'Fill the row with Wick Basket, Tin Parade and Lantern Tender, then play the Flotilla cards onto three minions: Pennant Runner draws and Slag Drummer deals 1 to every enemy minion. Chime Captain and the Gong finish. A sweep empties the row and the bonuses with it.',
-    cards: twice('N03 N05 N07 N16 N20 N27 K01 K04 K05 K07 K10 K15'),
+    // Round 15 balance: Ferry Beetle became Furnace Courier (42% in the round 14 matrix).
+    cards: twice('N03 K06 N07 N16 N20 N27 K01 K04 K05 K07 K10 K15'),
   },
   'recipe-oru-fleet': {
     id: 'recipe-oru-fleet', keeper: 'oru', name: 'Pennant Fleet', style: 'Tide flotilla',
@@ -201,8 +204,9 @@ export const RECIPES = Object.freeze({
   // Round 12: the two Resound lists. Measured 47% and 55% against the twelve earlier lists (docs/progress.md, round 12).
   'recipe-iva-anvil': {
     id: 'recipe-iva-anvil', keeper: 'iva', name: 'Anvil Chorus', style: 'Kiln resound',
-    blurb: 'Minion first, spells second: land Anvil Chorister or Tuning Crab, then every Quick Temper, Spark Tongs, Tin Parade and Gong is answered with 1 damage to the keeper or +1/+1 on the Crab. Lose the Resound minions early and the spells are only spells.',
-    cards: twice('K16 N28 K01 K03 K06 K09 N16 K11 K04 K05 K02 K10'),
+    blurb: 'Minion first, spells second: land Anvil Chorister or Tuning Crab, then every Spark Tongs, Tin Parade, Gong and Foundry Comet is answered with 1 damage to the keeper or +1/+1 on the Crab. Lose the Resound minions early and the spells are only spells.',
+    // Round 15 balance: Quick Temper became Foundry Comet (42% in the round 14 matrix).
+    cards: twice('K16 N28 K01 K03 K06 K09 N16 K11 K04 K05 K12 K10'),
   },
   'recipe-oru-reed': {
     id: 'recipe-oru-reed', keeper: 'oru', name: 'Reedsong', style: 'Tide resound',
@@ -230,6 +234,18 @@ export const RECIPES = Object.freeze({
     id: 'recipe-oru-saltback', keeper: 'oru', name: 'Saltback Wall', style: 'Tide grit',
     blurb: 'Saltback Tortoise is a Guard that draws each time it is hurt and lives, and Flint Urchin grows with every blow. Add health with Sailmaker\'s Chalk and Moonpool Mason, put it back with Mending Mist and Catch Rain, and they can be hit again and again. Sluice Gate and the Writ answer what will not attack into the wall.',
     cards: twice('T18 N30 T02 N04 T03 T09 T08 T05 T11 T10 N10 N05'),
+  },
+  // Round 15: two lists that join two keywords each. Measured 52% and 47% against the eighteen lists above
+  // (docs/progress.md, round 15).
+  'recipe-iva-struck': {
+    id: 'recipe-iva-struck', keeper: 'iva', name: 'Struck Bell', style: 'Kiln grit and resound',
+    blurb: 'One Kiln Spill does three jobs: Clinker Boar and Flint Urchin are hurt and pay their Grit, Anvil Chorister and Tuning Crab hear the spell and pay their Resound, and the small enemy minions are gone. Land the minions first, behind Anchor Pup and Mooring Ox, then the spells. Thin on cards: it runs out against a list that heals through it.',
+    cards: twice('K16 K18 N30 K08 K04 K03 N28 K09 N10 N15 K12 K11'),
+  },
+  'recipe-oru-moored': {
+    id: 'recipe-oru-moored', keeper: 'oru', name: 'Moored Fleet', style: 'Tide vigil and flotilla',
+    blurb: 'Fill the row with Lantern Tender, Wick Basket and Night Ferry, then let it sit: Stillwater Scribe draws and Nightlamp Heron adds armor each turn they do not attack, Pennant Runner draws on arrival, and Tidewall Cantor puts a Shell on every watcher. Sluice Gate clears small attackers and Highwind Muster turns the moored row into the finish. Nothing here removes one large minion, and few Guards stand in front of the watchers.',
+    cards: twice('T17 N29 T15 N27 N07 N03 N20 T03 T05 T08 N22 N05'),
   },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });

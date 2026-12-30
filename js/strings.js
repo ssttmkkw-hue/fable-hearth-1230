@@ -90,6 +90,7 @@ export const T = {
   flotOn: 'Flotilla is active: you have three or more minions in play, so this card gets its bonus.',
   flotOff: 'Flotilla is not active: you have fewer than three minions in play. The card still works without its bonus.',
   resNote: (n) => `Resound: ${n === 1 ? 'one of your minions' : n + ' of your minions'} will answer this spell when you play it.`,
+  gritWarn: 'red tag: Grit pays',
   gritNote: (hp) => `Grit: it pays each time it takes damage and lives. With ${hp} health, a blow of ${hp > 1 ? hp - 1 + ' or less' : 'any size is too much and nothing'} sets it off.`,
   vigOn: 'Vigil is lit: this minion has not attacked this turn. End the turn without attacking and it pays.',
   vigOff: 'Vigil is dark: this minion attacked this turn, so it pays nothing when the turn ends.',

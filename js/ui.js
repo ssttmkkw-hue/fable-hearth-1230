@@ -11,7 +11,7 @@ import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSh
 import { initDeckUi, openMatchup, openDecks, editSelected, renderNotice, deckEscape } from './deckui.js';
 import * as SND from './audio.js';
 import { sceneryHtml, soundIcon } from './scenery.js';
-import { createParticles } from './particles.js';
+import { createParticles, familyOf } from './particles.js';
 
 
 const params = new URLSearchParams(location.search);
@@ -305,6 +305,8 @@ function showPuzzleResult() {
     ? `<button class="btn primary big" data-a="next" data-focus>${T.nextPuzzle}</button><div class="btn-row3"><button class="btn" data-a="again">${T.replay}</button><button class="btn" data-a="list">${T.allPuzzles}</button><button class="btn" data-a="home">${T.home}</button></div>`
     : ok ? `<button class="btn primary big" data-a="list" data-focus>${T.allPuzzles}</button><div class="btn-row3"><button class="btn" data-a="again">${T.replay}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="home">${T.home}</button></div>`
       : `<button class="btn primary big" data-a="again" data-focus>${T.tryAgain}</button><div class="btn-row3"><button class="btn" data-a="hint">${T.hint}</button><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="list">${T.allPuzzles}</button></div>`}</div>`);
+  const deco = ok && resultFx('win', KEEPERS[G.state.players[G.human].keeper].crew);
+  if (deco) n.prepend(deco);
   n.onclick = (e) => {
     const act = e.target.dataset && e.target.dataset.a;
     if (act === 'again') { closeSheet(); startPuzzle(def.id); }
@@ -932,6 +934,60 @@ const COND = [
   { key: 'flotilla', cls: 'flot', ready: E.flotillaReady, label: T.flotLabel, on: T.flotOn, off: T.flotOff },
 ];
 function condOf(def) { return COND.find((c) => def[c.key]); }
+/** Damage the pending choice would deal to the one character it is aimed at; 0 when it deals none. */
+function blowOf(sel, v) {
+  if (!sel || sel.mode !== 'target') return 0;
+  if (sel.kind === 'attack') { const c = E.findChar(v, sel.source); return c && c.kind === 'minion' ? E.atkOf(c.obj) : 0; }
+  let ops = [];
+  if (sel.kind === 'power') ops = KEEPERS[v.players[G.human].keeper].power.ops;
+  else { const c = v.players[G.human].hand.find((x) => x.iid === sel.card), d = c && CARDS[c.id]; if (d) ops = d.spell || d.arrival || []; }
+  const op = ops.find((o) => o.op === 'damage' && o.who === 'target');
+  return op ? op.n : 0;
+}
+/** A minion leaving play: the token is cut on a slant and its halves fall away while a wisp of its crew's light rises. */
+function deathFx(el, pt, def, total) {
+  if (reduced.matches) return;
+  const fam = familyOf(def.crew);
+  if (total <= 3) {
+    const r = (el.querySelector('.t-frame') || el).getBoundingClientRect(), ms = dur(400);
+    for (const side of [0, 1]) {
+      const n = fxNode(`death-half s${side} crew-${def.crew}`, r.left, r.top, ms + 80, `<span>${cardArt(def)}</span>`);
+      n.style.width = r.width + 'px'; n.style.height = r.height + 'px';
+      const dx = (side ? 1 : -1) * r.width * (0.2 + Math.random() * 0.1), rot = (side ? 1 : -1) * (10 + Math.random() * 8);
+      n.animate([
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 1, filter: 'grayscale(0) brightness(1.6)' },
+        { transform: `translate(${(dx * 0.35).toFixed(1)}px, ${side ? 2 : -2}px) rotate(${(rot * 0.3).toFixed(1)}deg)`, opacity: 1, filter: 'grayscale(.6) brightness(1.1)', offset: 0.3, easing: 'ease-in' },
+        { transform: `translate(${dx.toFixed(1)}px, ${(r.height * 0.34).toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`, opacity: 0, filter: 'grayscale(1) brightness(.7)' },
+      ], { duration: ms, fill: 'forwards' });
+    }
+    const cut = fxNode('death-cut', pt.x, pt.y, dur(260) + 60);
+    cut.style.setProperty('--h', Math.round(r.height * 1.25) + 'px');
+    cut.style.animationDuration = dur(260) + 'ms';
+    el.classList.add('cleft');
+  }
+  if (total <= 5) {
+    const w = fxNode('death-wisp ' + fam, pt.x, pt.y, dur(620) + 80);
+    w.style.animationDuration = dur(620) + 'ms';
+    w.style.setProperty('--sway', (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8) + 'px');
+  }
+  P.emit(pt, fam, { mode: 'up', count: total > 3 ? 3 : 5, spread: 30, ms: 420 });
+}
+/** Decoration for the result sheet: lanterns rise behind a win, ash drifts down behind a loss. Built once, runs out by itself. */
+function resultFx(key, crew) {
+  if (reduced.matches || key === 'draw') return null;
+  const box = h('div', `r-fx ${key} crew-${crew}`), n = key === 'win' ? 16 : 12;
+  box.setAttribute('aria-hidden', 'true');
+  if (key === 'win') box.append(h('b', 'r-rays'));
+  for (let i = 0; i < n; i++) {
+    const f = h('i', 'v' + (i % 3));
+    f.style.left = ((i + 0.5) / n * 100 + Math.random() * 5 - 2.5).toFixed(1) + '%';
+    f.style.animationDelay = (Math.random() * 1.8).toFixed(2) + 's';
+    f.style.animationDuration = (2.6 + Math.random() * 2.2).toFixed(2) + 's';
+    f.style.setProperty('--sway', (Math.random() * 30 - 15).toFixed(0) + 'px');
+    box.append(f);
+  }
+  return box;
+}
 /** Slipstream's own shape: one curved ribbon of light that crosses the point and is gone. */
 function ribbonPass(pt, width = 120, ms = 520) {
   if (!pt || reduced.matches) return;
@@ -1279,6 +1335,7 @@ async function animate(ev) {
         const { el, pt } = dead[i];
         el.classList.add('dying');
         burst(pt, 'paper', sparks, 46, 280);
+        deathFx(el, pt, CARDS[ev.cards[i]], ev.ids.length);
         if (CARDS[ev.cards[i]].lastLight) {
           // the origin of a Last Light stays visible until its cue fires
           const m = h('i', 'll-mark crew-' + CARDS[ev.cards[i]].crew);
@@ -1534,6 +1591,7 @@ function render() {
   }
 
   // rows
+  const blow = blowOf(sel, v);
   for (const pl of [0, 1]) {
     const mine = pl === me;
     sync($('row-' + (mine ? 0 : 1)), v.players[pl].board, (m) => m.iid, (m) => {
@@ -1561,6 +1619,8 @@ function render() {
       if (def.vigil) { const turn = v.phase === 'main' && v.active === pl; c.toggle('vig-on', turn && !m.attacked); c.toggle('vig-off', turn && m.attacked); }
       c.toggle('sleep', mine && myTurn && !ready && (m.sleeping || m.attacked));
       c.toggle('legal', !!targets && targets.includes(m.iid));
+      // a blow this enemy Grit minion would survive pays its owner: say so before the choice, not after
+      c.toggle('grit-warn', !mine && !!def.grit && blow > 0 && !!targets && targets.includes(m.iid) && !m.shell && blow < m.hp);
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
@@ -1649,7 +1709,7 @@ function render() {
   else if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
   else if (v.phase === 'mulligan') setStatus('resolve', T.mulliganTitle);
   else if (drag && drag.mode !== 'aim') setStatus('target', drag.over ? (drag.mode === 'place' ? T.dropSlot : T.dropPlay) : T.dropCancel);
-  else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : sel.hint || T.chooseTarget);
+  else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : (sel.hint || T.chooseTarget) + ($('row-1').querySelector('.token.grit-warn') ? ' · ' + T.gritWarn : ''));
   else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', pz ? T.enemyReplies : T.thinking); }
   else if (G.busy) setStatus('resolve', T.resolving);
   else if (pz) setStatus('your', pz.title, pz.brief, T.goal);
@@ -2360,6 +2420,8 @@ function showResult() {
     ${AUTO ? '' : `<p class="r-record" title="${T.recordLong(rec)}">${T.record(rec)}</p>`}
     <details class="r-last" ${innerHeight >= 720 ? 'open' : ''}><summary>${T.finalExchange}</summary><ol></ol></details>
     <div class="btn-col"><button class="btn primary big" data-a="rematch" data-focus>${T.rematch}</button><div class="btn-row3"><button class="btn" data-a="review">${T.review}</button><button class="btn" data-a="edit">${T.editDeck}</button><button class="btn" data-a="home">${T.home}</button></div></div>`);
+  const deco = first && resultFx(key, key === 'win' ? a.crew : b.crew);
+  if (deco) n.prepend(deco);
   const last = n.querySelector('.r-last ol');
   for (const e of G.log.slice(-5)) { const li = h('li', ledgerCls(e)); li.textContent = e.text; last.append(li); }
   n.onclick = (e) => {

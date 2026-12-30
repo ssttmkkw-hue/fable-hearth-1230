@@ -17,7 +17,7 @@ const cardIn = (s, pl, id) => s.players[pl].hand.find((c) => c.id === id).iid;
 const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.active, id), ...extra });
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 
-test('slipstream: three declarative cards in a catalog of 66 designs, eleven keywords, eighteen lists', () => {
+test('slipstream: three declarative cards in a catalog of 66 designs, eleven keywords, twenty lists', () => {
   eq(COLLECTIBLE.length, 66);
   eq(Object.keys(KEYWORDS).length, 11);
   assert.match(KEYWORDS.slipstream.text, /spell earlier this turn/);
@@ -25,7 +25,7 @@ test('slipstream: three declarative cards in a catalog of 66 designs, eleven key
   eq(CARDS.N26.crew, 'common'); eq(CARDS.K14.crew, 'kiln'); eq(CARDS.T14.crew, 'tide');
   assert.deepEqual(D.keywordsOf(CARDS.N26), ['slipstream']);
   assert.ok(!CARDS.N26.kw.includes('shell'), 'the Skiff has no Shell of its own');
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 18);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 20);
 });
 
 // ---------- rules ----------
@@ -287,7 +287,7 @@ test('combos: pairs in the list come first, with the right mana and conditions',
     }
   }
   const bell = combos(bellDeck()).map((x) => x.ids.join('+'));
-  assert.ok(bell.includes('K02+K14'), bell.join());
+  assert.ok(bell.includes('K04+K14'), bell.join());
   const wreck = combos(D.recipeDecks().find((d) => d.id === 'recipe-oru-wreck'));
   assert.match(wreck.find((x) => x.ids.join('+') === 'N02+T13').text, /5\/6 Guard/);
 });

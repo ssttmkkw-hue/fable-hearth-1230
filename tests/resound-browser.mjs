@@ -137,7 +137,7 @@ await page.goto(base, { waitUntil: 'load' });
 await get(() => { try { localStorage.clear(); } catch {} });
 await page.reload({ waitUntil: 'load' });
 const tap = async (sel) => { await page.waitForSelector(sel, { visible: true }); await get((s) => { const el = document.querySelector(s); el.scrollIntoView({ block: 'center' }); el.click(); }, sel); await wait(120); };
-check(/0\/14/.test(await get(() => document.getElementById('btn-puzzles').textContent)), 'home counts fourteen challenges');
+check(/0\/15/.test(await get(() => document.getElementById('btn-puzzles').textContent)), 'home counts fifteen challenges');
 // a real press on a menu button throws a few flecks in the layer above the sheets
 const bx = await get(() => { const r = document.getElementById('btn-decks').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
 await get(() => { window.__flecks = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.id === 'fx-top') new MutationObserver((l2) => { for (const m2 of l2) window.__flecks += m2.addedNodes.length; }).observe(n, { childList: true }); else if (n.nodeType === 1 && /pt/.test(n.className)) window.__flecks++; }).observe(document.body, { childList: true, subtree: true }); });
@@ -147,7 +147,7 @@ check(await get(() => window.__flecks) >= 1, 'pressing a menu button throws flec
 check(await get(() => document.body.dataset.screen === 'decks' || !!document.querySelector('#recipes')), 'the press still opens the deck shelf');
 if (!(await get(() => !!document.querySelector('#recipes .recipe-card')))) await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 16 && rec.some((r) => /Anvil Chorus/.test(r.text)) && rec.some((r) => /Reedsong/.test(r.text)), 'sixteen recipes with both Resound lists: ' + rec.length);
+check(rec.length === 18 && rec.some((r) => /Anvil Chorus/.test(r.text)) && rec.some((r) => /Reedsong/.test(r.text)), 'eighteen recipes with both Resound lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W) && await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'recipe cards fit the screen');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Reedsong/.test(c.textContent)).scrollIntoView({ block: 'center' }));
 await shot('recipes');
