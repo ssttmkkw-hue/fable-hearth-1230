@@ -3,4 +3,6 @@
 
 ## Status
 
-Round 2 of 5 is in: all 48 cards, a home screen with a matchup sheet, a deck shelf and a deck editor with saved decks, on top of the round 1 duel against a local bot. Serve the repository root with any static server (for example `python3 -m http.server 8765`) and open `index.html`. Rule and storage tests: `npm test`. Details, browser checks and known limits: [docs/progress.md](docs/progress.md).
+Round 4 of 5 is in: a searching opponent (lethal pass plus bounded beam search), one original illustration per card, board scenery, the full motion table with a reduced-motion mode, and optional synthesized sound with a persistent mute toggle, on top of the deck editor and responsive table from earlier rounds. The two starter lists were adjusted for balance in this round; the measurements are in the progress log.
+
+Serve the repository root with any static server (for example `python3 -m http.server 8765`) and open `index.html`. Rule, AI and storage tests: `npm test`. Seeded bot duels: `node tests/sim.mjs 200`. Details, browser checks and known limits: [docs/progress.md](docs/progress.md).

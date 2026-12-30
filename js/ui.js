@@ -8,6 +8,8 @@ import { cardArt, keeperArt, ICON } from './art.js';
 import * as D from './decks.js';
 import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSheet, dismissSheet, sheetOpen, confirmSheet, toast, showScreen } from './dom.js';
 import { initDeckUi, openMatchup, openDecks, editSelected, renderNotice, deckEscape } from './deckui.js';
+import * as SND from './audio.js';
+import { sceneryHtml, soundIcon } from './scenery.js';
 
 
 const params = new URLSearchParams(location.search);
@@ -23,12 +25,14 @@ let lastInput = 'pointer';
 let drag = null;
 
 const G = {
-  state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
+  ai: {}, state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
   log: [], names: {}, actions: [], seed: 0, resultShown: false,
 };
-window.__wh = { get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; },
+window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; },
   // development diagnostics: re-render after a test mutates the match directly
-  refresh() { G.view = G.state; G.busy = false; G.sel = null; render(); } };
+  refresh() { G.view = G.state; G.busy = false; G.sel = null; render(); },
+  // development diagnostics: submit an action through the same path as the table controls
+  run(a) { return run(a); } };
 
 // ---------- library (decks, selection, settings) ----------
 function safeStorage() {
@@ -36,6 +40,32 @@ function safeStorage() {
 }
 const LIB = D.createLibrary(safeStorage());
 window.__wh.lib = LIB;
+
+// ---------- sound ----------
+// Audio starts on the first gesture. The mute preference persists with the other settings.
+SND.setMuted(LIB.settings.muted);
+window.__wh.audio = SND;
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => SND.unlock(), { capture: true, passive: true });
+function renderSound() {
+  const m = SND.isMuted();
+  for (const b of document.querySelectorAll('[data-sound]')) {
+    b.setAttribute('aria-pressed', String(!m));
+    b.setAttribute('aria-label', m ? T.soundOff : T.soundOn);
+    b.title = m ? T.soundOff : T.soundOn;
+    b.innerHTML = soundIcon(m) + (b.dataset.sound === 'text' ? `<span>${m ? T.soundOff : T.soundOn}</span>` : '');
+  }
+}
+function toggleSound() {
+  LIB.settings.muted = !SND.isMuted();
+  SND.setMuted(LIB.settings.muted);
+  LIB.saveSettings();
+  renderSound();
+  SND.unlock();
+  SND.cue('brass');
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-sound]')) toggleSound(); });
+/** A refused action: say why, with a distinct low cue when mana is the reason. */
+function deny(reason) { toast(reasonText(reason)); SND.cue(reason === 'mana' ? 'lowmana' : 'deny'); }
 
 // ---------- home ----------
 function duelSide(deck, mine, auto) {
@@ -66,7 +96,7 @@ function goHome() {
   G.state = null; G.sel = null;
   updateTether();
   closeSheet();
-  $('fx').replaceChildren();
+  clearFx();
   $('banner').className = '';
   showScreen('home');
   renderHome();
@@ -87,7 +117,7 @@ function startMatch() {
   if (!decks.every(D.isValid)) { toast(T.deckInvalid); goHome(); return; }
   G.state = E.createMatch({ seed: G.seed, decks: decks.map((d) => ({ keeper: d.keeper, name: d.name, cards: D.expand(d) })) });
   Object.assign(G, { view: E.clone(G.state), busy: true, sel: null, log: [], names: {}, actions: [], resultShown: false });
-  $('fx').replaceChildren();
+  clearFx();
   for (const id of ['row-0', 'row-1', 'hand']) { $(id).replaceChildren(); $(id)._m = null; }
   cancelDrag();
   $('sl-list').replaceChildren(); $('sl-list').dataset.last = '';
@@ -166,8 +196,9 @@ function openMulligan() {
 async function run(action) {
   if (G.busy || !G.state) return false;
   const r = E.apply(G.state, action, { record: true });
-  if (!r.ok) { toast(reasonText(r.error)); return false; }
+  if (!r.ok) { deny(r.error); return false; }
   G.actions.push(action);
+  if (action.type === 'end') SND.cue('tick');
   G.sel = null;
   G.busy = true;
   const id = G.matchId;
@@ -194,14 +225,15 @@ async function botLoop() {
   render();
   let n = 0;
   while (s.phase === 'main' && (s.active !== G.human || AUTO)) {
-    await sleep(480);
+    await sleep(400);
     if (id !== G.matchId) return;
     const seat = s.active;
     let a = { type: 'end' };
-    if (n++ <= 60) { try { a = chooseAction(s); } catch (err) { console.error('bot', err); } }
+    // The search is bounded by node budgets and, here, by wall time; any failure falls back to End Turn.
+    if (n++ <= 60) { try { a = chooseAction(s, seat, { timeMs: 80, stats: G.ai }); } catch (err) { console.error('bot', err); } }
     if (a.type === 'attack') {
       setStatus('intent', T.intent(cap(nameOf(a.source)), nameOf(a.target)));
-      await sleep(380);
+      await sleep(340);
       if (id !== G.matchId) return;
     }
     let r = E.apply(s, a, { record: true });
@@ -223,6 +255,7 @@ async function playEvents(events, id) {
     // The rules state is already final. A failed cue is reported and skipped; it must never strand the turn.
     try { await animate(ev); } catch (err) { console.error('playback', ev.t, err); G.view = ev.snap; }
   }
+  if (id === G.matchId) clearMarks();
 }
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function nameOf(id) {
@@ -255,88 +288,250 @@ function appendSide(e) {
   ol.append(li);
   ol.scrollTop = ol.scrollHeight;
 }
-function show(v) { G.view = v; render(); }
+/** Apply a snapshot. Units and cards that keep their place in the DOM slide to their new spot (spread, close gaps, settle the fan). */
+function show(v) {
+  const before = reduced.matches ? null : [...document.querySelectorAll('#row-0 .token, #row-1 .token, #hand .card')].map((el) => [el, el.offsetLeft]);
+  G.view = v;
+  render();
+  if (!before) return;
+  // read every new position first, then start the slides: no layout thrash
+  const moves = [];
+  for (const [el, x] of before) {
+    if (!el.isConnected) continue;
+    const dx = x - el.offsetLeft;
+    if (Math.abs(dx) > 1.5) moves.push([el, dx]);
+  }
+  for (const [el, dx] of moves) el.animate({ translate: [`${dx}px 0`, '0 0'] }, { duration: dur(150), easing: EASE });
+}
 const elFor = (id) => document.querySelector(`#battle [data-id="${id}"]`);
+const handEl = (iid) => document.querySelector(`#hand .card[data-iid="${iid}"]`);
 function center(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
-
-function pop(id, text, cls, delay = 0) {
+/** Where a character is, or was: units that just died leave a mark until their Last Light has fired. */
+const marks = new Map();
+function posOf(id) {
   const el = elFor(id);
-  if (!el) return;
-  const c = center(el), n = h('div', 'pop ' + cls, text);
+  if (el) return center(el);
+  const m = marks.get(id);
+  return m ? { x: m.x, y: m.y } : null;
+}
+function clearMarks() { for (const m of marks.values()) m.el.remove(); marks.clear(); }
+function clearFx() { marks.clear(); $('fx').replaceChildren(); }
+/** A short-lived element in the effects layer, removed by a timer so nothing depends on animation callbacks. */
+function fxNode(cls, x, y, ms, html) {
+  const n = h('i', cls, html);
+  n.style.left = x + 'px'; n.style.top = y + 'px';
+  $('fx').append(n);
+  setTimeout(() => n.remove(), ms);
+  return n;
+}
+function ring(pt, cls, ms = 420) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('ring ' + cls, pt.x, pt.y, dur(ms) + 60);
+  n.style.animationDuration = dur(ms) + 'ms';
+}
+/** Paper sparks, shell shards or droplets thrown outward from a point. */
+function burst(pt, cls, count, spread = 44, ms = 260) {
+  if (!pt || reduced.matches) return;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.9, d = spread * (0.45 + Math.random() * 0.7);
+    const n = fxNode('spark ' + cls, pt.x, pt.y, dur(ms) + 80);
+    n.animate([
+      { transform: 'translate(-50%,-50%) rotate(0deg) scale(1)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${(Math.cos(a) * d).toFixed(1)}px), calc(-50% + ${(Math.sin(a) * d + 12).toFixed(1)}px)) rotate(${Math.round(Math.random() * 300 - 150)}deg) scale(.35)`, opacity: 0 },
+    ], { duration: dur(ms), easing: EASE, fill: 'forwards' });
+  }
+}
+/** Carry a fixed-position node onto a target element: travel, then compress into it. */
+function carry(node, toEl, travel = 240, squash = 120) {
+  const a = node.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+  const sc = Math.max(0.2, b.width / Math.max(a.width, 1));
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const total = travel + squash, at = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
+  node.animate([
+    { translate: '0 0', scale: '1', opacity: 1, easing: 'ease-in-out' },
+    { translate: at, scale: String(sc * 1.06), opacity: 1, offset: travel / total, easing: 'ease-in' },
+    { translate: at, scale: String(sc * 0.82), opacity: 0 },
+  ], { duration: dur(total), fill: 'forwards' });
+  setTimeout(() => node.remove(), dur(total) + 40);
+}
+/** A loose copy of a hand card at a screen point, used while it travels. */
+function flyer(def, from) {
+  const c = makeCard(def);
+  c.classList.add('fly-card');
+  c.style.fontSize = from.font;
+  c.style.left = from.x + 'px'; c.style.top = from.y + 'px';
+  $('fx').append(c);
+  return c;
+}
+function handOrigin(iid) {
+  const el = handEl(iid);
+  if (G.drop && performance.now() - G.drop.t < 400 && G.drop.id === iid) return { x: G.drop.x, y: G.drop.y, font: G.drop.font };
+  if (!el) return null;
+  const c = center(el);
+  return { x: c.x, y: c.y, font: getComputedStyle(el).fontSize };
+}
+
+function pop(id, text, cls, delay = 0, at = null) {
+  const c = at || posOf(id);
+  if (!c) return;
+  const n = h('div', 'pop ' + cls, text);
   n.style.left = c.x + 'px'; n.style.top = c.y + 'px';
   n.style.animationDelay = dur(delay) + 'ms';
-  n.style.animationDuration = Math.max(dur(700), 250) + 'ms';
+  n.style.animationDuration = Math.max(dur(620), 250) + 'ms';
   $('fx').append(n);
   n.addEventListener('animationend', () => n.remove());
   setTimeout(() => n.remove(), 2500);
 }
-function flash(id, cls, time = 420) {
-  const el = elFor(id);
-  if (!el) return;
-  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), time);
+/** Restart a short CSS flash on one or many elements with a single forced reflow. */
+function flash(ids, cls, time = 420) {
+  const els = (Array.isArray(ids) ? ids : [ids]).map(elFor).filter(Boolean);
+  if (!els.length) return;
+  for (const el of els) el.classList.remove(cls);
+  void els[0].offsetWidth;
+  for (const el of els) el.classList.add(cls);
+  setTimeout(() => { for (const el of els) el.classList.remove(cls); }, time);
 }
 function popHits(hits) {
-  hits.filter(Boolean).forEach((x, i) => {
-    if (x.shell) { pop(x.id, 'Shell breaks', 'shellbreak', i * 70); flash(x.id, 'crack'); return; }
-    if (x.armor) pop(x.id, `−${x.armor} armor`, 'armor', i * 70);
-    if (x.n) pop(x.id, '−' + x.n, 'dmg', i * 70 + (x.armor ? 140 : 0));
-    flash(x.id, 'hit');
+  let big = false;
+  hits = hits.filter(Boolean);
+  const pts = hits.map((x) => posOf(x.id)); // measure before anything is added
+  hits.forEach((x, i) => {
+    const pt = pts[i];
+    if (x.shell) {
+      pop(x.id, 'Shell breaks', 'shellbreak', i * 70, pt);
+      burst(pt, 'shard', 7, 40, 300);
+      SND.cue('shell');
+      return;
+    }
+    if (x.armor) { pop(x.id, `−${x.armor} armor`, 'armor', i * 70, pt); SND.cue('armor'); }
+    if (x.n) pop(x.id, '−' + x.n, 'dmg', i * 70 + (x.armor ? 140 : 0), pt);
+    ring(pt, 'impact', 160);
+    if (x.n >= 4) big = true;
   });
+  flash(hits.filter((x) => x.shell).map((x) => x.id), 'crack');
+  flash(hits.filter((x) => !x.shell).map((x) => x.id), 'hit');
+  if (hits.some((x) => !x.shell)) SND.cue(big ? 'impact' : 'thud');
 }
-async function bolts(src, hits, cls) {
-  const from = elFor(src);
-  if (!from || reduced.matches) return;
-  const a = center(from), list = [];
-  for (const x of hits) {
-    const to = elFor(x.id);
-    if (!to || to === from) continue;
-    const b = center(to), n = h('div', 'bolt ' + cls);
+/** Single projectiles: a coal arc for Kiln, a water bead for Tide, from the source to each recipient. */
+async function bolts(src, ids, cls) {
+  const a = posOf(src);
+  if (!a || reduced.matches) return;
+  const list = [];
+  for (const b of ids.filter((id) => id !== src).map(posOf)) {
+    if (!b) continue;
+    const n = h('div', 'bolt ' + cls);
     $('fx').append(n);
     const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.18, my = (a.y + b.y) / 2 - Math.abs(b.x - a.x) * 0.18 - 24;
     n.animate([
       { transform: `translate(${a.x}px,${a.y}px) scale(.6)`, opacity: 0.4 },
       { transform: `translate(${mx}px,${my}px) scale(1.15)`, opacity: 1 },
       { transform: `translate(${b.x}px,${b.y}px) scale(.9)`, opacity: 1 },
-    ], { duration: dur(300), easing: 'ease-in-out', fill: 'forwards' });
+    ], { duration: dur(280), easing: 'ease-in-out', fill: 'forwards' });
     list.push(n);
   }
   // Timers, not animation callbacks, pace the sequence: a throttled or cancelled animation must never strand a turn.
-  if (list.length) await sleep(300);
+  if (list.length) { SND.cue(cls === 'coal' ? 'coal' : 'water'); await sleep(280); }
   for (const n of list) n.remove();
-
+}
+/** Area effects sweep each affected row once; the numbers land together when the front has passed. */
+async function sweepRows(ids, cls) {
+  if (reduced.matches) return;
+  const rows = new Set();
+  for (const id of ids) { const el = elFor(id); if (el && el.parentNode.classList.contains('row')) rows.add(el.parentNode); }
+  if (!rows.size) return;
+  for (const row of rows) {
+    const toks = [...row.querySelectorAll('.token:not(.ghost)')];
+    if (!toks.length) continue;
+    const a = toks[0].getBoundingClientRect(), b = toks[toks.length - 1].getBoundingClientRect();
+    const n = h('i', 'sweep ' + cls);
+    const w = b.right - a.left + 40;
+    Object.assign(n.style, { left: a.left - 20 + 'px', top: a.top - 6 + 'px', width: w + 'px', height: a.height + 12 + 'px' });
+    n.innerHTML = '<b></b>';
+    $('fx').append(n);
+    n.firstChild.animate([{ transform: 'translateX(-100%)', opacity: 0.2 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { transform: `translateX(${w}px)`, opacity: 0 }],
+      { duration: dur(320), easing: 'ease-in-out', fill: 'forwards' });
+    setTimeout(() => n.remove(), dur(320) + 60);
+  }
+  SND.cue(cls === 'coal' ? 'coal' : 'wave');
+  await sleep(250);
 }
 async function lunge(src, target) {
   const a = elFor(src), b = elFor(target);
   if (!a || !b) return;
+  SND.cue('swing');
   if (reduced.matches) { flash(src, 'hit'); return; }
   const p = center(a), q = center(b), dx = q.x - p.x, dy = q.y - p.y;
   a.classList.add('lunging');
+  // pull back 65, lunge 105, hold contact 45, return 155
   const an = a.animate([
+    { transform: 'translate(0,0)', easing: 'ease-out' },
+    { transform: `translate(${-dx * 0.1}px,${-dy * 0.1}px) scale(1.04)`, offset: 65 / 370, easing: 'cubic-bezier(.5,0,.9,.5)' },
+    { transform: `translate(${dx * 0.78}px,${dy * 0.78}px) scale(1.1)`, offset: 170 / 370 },
+    { transform: `translate(${dx * 0.78}px,${dy * 0.78}px) scale(1.1)`, offset: 215 / 370, easing: EASE },
     { transform: 'translate(0,0)' },
-    { transform: `translate(${-dx * 0.1}px,${-dy * 0.1}px) scale(1.04)`, offset: 0.17 },
-    { transform: `translate(${dx * 0.78}px,${dy * 0.78}px) scale(1.1)`, offset: 0.46, easing: EASE },
-    { transform: `translate(${dx * 0.78}px,${dy * 0.78}px) scale(1.1)`, offset: 0.58 },
-    { transform: 'translate(0,0)' },
-  ], { duration: dur(370), easing: 'ease-in-out' });
+  ], { duration: dur(370) });
   setTimeout(() => { an.cancel(); a.classList.remove('lunging'); }, dur(370) + 30);
-  await sleep(175);
+  await sleep(170);
 }
+/** Opposing plays are shown face-up long enough to read; the full text is in the ledger. */
 async function reveal(ev) {
   const def = CARDS[ev.card], c = makeCard(def);
   c.classList.add('full', 'reveal');
   $('fx').append(c);
-  await sleep(def.type === 'spell' ? 1050 : 850);
-  c.classList.add('out');
-  setTimeout(() => c.remove(), 220);
+  SND.cue('paper');
+  await sleep(def.type === 'spell' ? 900 : 700);
+  return c;
+}
+function dismiss(node) {
+  if (!node) return;
+  node.classList.add('out');
+  setTimeout(() => node.remove(), 220);
 }
 let bannerTimer = 0;
 function banner(text, mine) {
   const b = $('banner');
   b.textContent = text;
   b.className = 'show ' + (mine ? 'mine' : 'theirs');
+  b.style.animationDuration = Math.max(dur(760), 200) + 'ms';
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { b.className = ''; }, Math.max(dur(900), 200));
+  bannerTimer = setTimeout(() => { b.className = ''; }, Math.max(dur(780), 200));
+}
+/** Local draw: the card leaves the deck face-down, turns over midway and settles into the fan. */
+function flyDraw(iid) {
+  const el = handEl(iid);
+  if (!el || reduced.matches) return;
+  const from = center($('my-deck')), to = center(el);
+  const dx = from.x - to.x, dy = from.y - to.y;
+  const back = h('span', 'c-back');
+  el.append(back);
+  el.classList.add('flying');
+  const opt = { duration: dur(300), easing: 'ease-in-out' };
+  el.animate([
+    { translate: `${dx}px ${dy}px`, scale: '.42 .42' },
+    { translate: `${dx * 0.42}px ${dy * 0.5 - 18}px`, scale: '.04 .8', offset: 0.5 },
+    { translate: '0 0', scale: '1 1' },
+  ], opt);
+  back.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.51 }, { opacity: 0 }], opt);
+  setTimeout(() => { back.remove(); el.classList.remove('flying'); }, dur(300) + 20);
+}
+/** Opposing draws stay face-down: a card back slides from their deck chip to their hand chip. */
+function flyBack() {
+  if (reduced.matches) return;
+  const a = center($('opp-deck')), b = center($('opp-hand'));
+  const n = fxNode('fly-back', a.x, a.y, dur(200) + 40);
+  n.animate([{ transform: 'translate(-50%,-50%) scale(.7)', opacity: 0.2 }, { transform: `translate(calc(-50% + ${b.x - a.x}px), calc(-50% + ${b.y - a.y}px)) scale(1)`, opacity: 1 }], { duration: dur(200), easing: 'ease-in-out', fill: 'forwards' });
+}
+/** A card drawn into a full hand is shown, then burns with a short paper flare. */
+async function burnCard(ev) {
+  const def = CARDS[ev.card], c = makeCard(def);
+  c.classList.add('full', 'reveal', 'burning');
+  if (ev.pl !== G.human) c.classList.add('theirs');
+  $('fx').append(c);
+  SND.cue('burn');
+  await sleep(430);
+  burst(center(c), 'paper', 12, 70, 320);
+  await sleep(240);
+  c.remove();
 }
 
 async function animate(ev) {
@@ -346,48 +541,121 @@ async function animate(ev) {
     case 'turn':
       show(ev.snap);
       banner(ev.pl === me ? T.yourTurn : T.oppTurn, ev.pl === me);
-      flash('mana-sweep', 'x');
-      await sleep(480);
+      SND.cue(ev.pl === me ? 'myTurn' : 'oppTurn');
+      if (ev.pl === me) flash('mana-sweep', 'x', 400);
+      await sleep(470);
       break;
-    case 'draw': show(ev.snap); await sleep(ev.pl === me ? 300 : 160); break;
-    case 'burn': show(ev.snap); toast(entry.text); await sleep(600); break;
+    case 'draw':
+      show(ev.snap);
+      SND.cue('draw');
+      if (ev.pl === me) { flyDraw(ev.iid); await sleep(330); } else { flyBack(); await sleep(190); }
+      break;
+    case 'burn': show(ev.snap); toast(entry.text); await burnCard(ev); break;
     case 'fatigue': show(ev.snap); popHits(ev.hits); toast(entry.text); await sleep(650); break;
-    case 'play':
-      if (ev.pl !== me) await reveal(ev);
+    case 'play': {
+      const def = CARDS[ev.card], mine = ev.pl === me;
+      let node = null;
+      if (mine) { const from = handOrigin(ev.iid); if (from && !reduced.matches) node = flyer(def, from); SND.cue('paper'); }
+      else node = await reveal(ev);
+      G.drop = null;
       show(ev.snap);
-      await sleep(CARDS[ev.card].type === 'minion' ? 300 : 120);
+      if (def.type === 'minion') {
+        const tok = elFor(ev.iid);
+        if (tok && node && !reduced.matches) {
+          // spread 140 (in show), carry 240, compress into the token 120, then a brass or water ripple
+          tok.style.animationDelay = dur(250) + 'ms';
+          setTimeout(() => { tok.style.animationDelay = ''; }, dur(250) + 400);
+          carry(node, tok);
+          await sleep(300);
+        } else { dismiss(node); await sleep(120); }
+        ring(tok && center(tok), def.crew === 'tide' ? 'water' : 'brass', 420);
+        SND.cue('land'); SND.cue(def.crew === 'tide' ? 'water' : 'brass');
+        await sleep(170);
+      } else if (mine && node) {
+        // a spell rises to the channel and dissolves before its effect travels
+        const c = center($('ribbon')), r = node.getBoundingClientRect();
+        node.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: `${c.x - (r.left + r.width / 2)}px ${c.y - (r.top + r.height / 2) + 30}px`, scale: '1.25', opacity: 1, offset: 0.6 }, { translate: `${c.x - (r.left + r.width / 2)}px ${c.y - (r.top + r.height / 2)}px`, scale: '1.4', opacity: 0 }],
+          { duration: dur(380), easing: 'ease-in-out', fill: 'forwards' });
+        setTimeout(() => node.remove(), dur(380) + 40);
+        await sleep(300);
+      } else { dismiss(node); await sleep(120); }
       break;
-    case 'power': show(ev.snap); flash('pw' + ev.pl, 'cast', 500); await sleep(120); break;
+    }
+    case 'power': show(ev.snap); flash('pw' + ev.pl, 'cast', 500); SND.cue('tick'); await sleep(120); break;
     case 'attack': show(ev.snap); await lunge(ev.src, ev.target); break;
-    case 'damage':
-      if (!ev.combat && ev.src) await bolts(ev.src, ev.hits.filter(Boolean), ev.snap.players[ev.pl].keeper === 'iva' ? 'coal' : 'water');
+    case 'damage': {
+      const hits = ev.hits.filter(Boolean);
+      const cls = ev.snap.players[ev.pl].keeper === 'iva' ? 'coal' : 'water';
+      if (!ev.combat) {
+        const ids = hits.map((x) => x.id);
+        if (ids.filter((id) => id[0] !== 'h').length > 1) await sweepRows(ids, cls);
+        else if (ev.src) await bolts(ev.src, ids, cls);
+      }
       show(ev.snap);
-      popHits(ev.hits);
-      if (ev.hits.some((x) => x && x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); }
-      await sleep(ev.combat ? 360 : 420);
+      popHits(hits);
+      if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); }
+      await sleep(ev.combat ? 340 : 400);
       break;
-    case 'heal': show(ev.snap); if (ev.n) { pop(ev.id, '+' + ev.n, 'heal'); flash(ev.id, 'mend'); } await sleep(380); break;
-    case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); await sleep(380); break;
-    case 'summon': show(ev.snap); await sleep(280); break;
+    }
+    case 'heal':
+      if (ev.n && ev.src && ev.src !== ev.id) await bolts(ev.src, [ev.id], 'mend');
+      show(ev.snap);
+      if (ev.n) { pop(ev.id, '+' + ev.n, 'heal'); flash(ev.id, 'mend'); burst(posOf(ev.id), 'drop', 6, 34, 420); SND.cue('heal'); }
+      await sleep(380);
+      break;
+    case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); ring(posOf(ev.id), 'steel', 380); SND.cue('armor'); await sleep(380); break;
+    case 'summon':
+      show(ev.snap);
+      ev.ids.forEach((id, i) => { const el = elFor(id); if (el) el.style.animationDelay = dur(i * 70) + 'ms'; });
+      if (ev.ids.length) SND.cue('land');
+      await sleep(260 + ev.ids.length * 40);
+      break;
     case 'buff':
       show(ev.snap);
-      ev.ids.forEach((id, i) => { pop(id, `+${ev.atk}${ev.hp ? '/+' + ev.hp : ''}`, 'buff', i * 70); flash(id, 'mend'); });
+      ev.ids.map(posOf).forEach((pt, i) => pop(ev.ids[i], `+${ev.atk}${ev.hp ? '/+' + ev.hp : ''}`, 'buff', i * 70, pt));
+      flash(ev.ids, 'mend');
+      SND.cue('buff');
       await sleep(360);
       break;
-    case 'grant': show(ev.snap); ev.ids.forEach((id) => pop(id, 'Shell + Guard', 'buff')); await sleep(360); break;
-    case 'mana': show(ev.snap); await sleep(220); break;
-    case 'deaths':
-      for (const id of ev.ids) { const el = elFor(id); if (el) el.classList.add('dying'); }
-      await sleep(300);
+    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, 'Shell + Guard', 'buff'); ring(posOf(id), 'water', 420); }); SND.cue('water'); await sleep(360); break;
+    case 'mana': show(ev.snap); flash('mana-sweep', 'x', 400); SND.cue('mana'); await sleep(240); break;
+    case 'deaths': {
+      // desaturate and split into paper sparks over 260, then close the gap over 150 (in show)
+      const dead = ev.ids.map((id) => { const el = elFor(id); return el && { el, pt: center(el) }; });
+      const sparks = Math.max(4, Math.min(9, Math.floor(36 / ev.ids.length)));
+      ev.ids.forEach((id, i) => {
+        if (!dead[i]) return;
+        const { el, pt } = dead[i];
+        el.classList.add('dying');
+        burst(pt, 'paper', sparks, 46, 280);
+        if (CARDS[ev.cards[i]].lastLight) {
+          // the origin of a Last Light stays visible until its cue fires
+          const m = h('i', 'll-mark crew-' + CARDS[ev.cards[i]].crew);
+          m.style.left = pt.x + 'px'; m.style.top = pt.y + 'px';
+          marks.set(id, { el: m, x: pt.x, y: pt.y });
+        }
+      });
+      SND.cue('death');
+      await sleep(270);
       show(ev.snap);
+      for (const m of marks.values()) if (!m.el.isConnected) $('fx').append(m.el);
       await sleep(160);
       break;
-    case 'trigger': await sleep(140); break;
+    }
+    case 'trigger': {
+      const m = marks.get(ev.src);
+      if (m) { m.el.classList.add('fire'); SND.cue('brass'); setTimeout(() => { m.el.remove(); }, dur(700)); }
+      await sleep(m ? 260 : 140);
+      break;
+    }
     case 'over': {
       show(ev.snap);
+      // the losing beacon goes dark and the winning one flares; 650 before the result sheet
       const lost = ev.winner === 'draw' ? [0, 1] : [1 - ev.winner];
-      for (const pl of lost) { const el = elFor('h' + pl); if (el) el.classList.add('dark'); }
-      await sleep(800);
+      for (const pl of [0, 1]) { const el = elFor('h' + pl); if (el) el.classList.add(lost.includes(pl) ? 'dark' : 'lit'); }
+      SND.cue(ev.winner === 'draw' ? 'drawn' : ev.winner === me ? 'win' : 'lose');
+      if (ev.winner !== 'draw') ring(posOf('h' + ev.winner), 'beacon', 650);
+      await sleep(760);
       break;
     }
     default: show(ev.snap);
@@ -408,7 +676,7 @@ function buildZones() {
       <button type="button" class="power crew-${k.crew}" data-id="pw${pl}" data-power="${pl}">
         <span class="p-ico">${ICON[k.id === 'iva' ? 'rivet' : 'rain']}</span><span class="p-cost">${k.power.cost}</span>
         <span class="p-name">${k.power.name}</span>
-      </button>`;
+      </button>${sceneryHtml(k.crew)}`;
   }
   $('btn-end').textContent = T.endTurn;
   $('btn-cancel').textContent = T.cancel;
@@ -438,6 +706,8 @@ function sync(container, items, key, make, update) {
   for (const [k, el] of map) if (!seen.has(k)) { el.remove(); map.delete(k); }
 }
 
+/** Write markup only when it changed, so idle renders do not rebuild subtrees. */
+function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
 function setStatus(kind, text) {
   const s = $('status');
   if (s.dataset.kind === kind && s.dataset.text === text) return;
@@ -465,7 +735,7 @@ function render() {
   battle.classList.toggle('drop-ok', !!drag && drag.mode !== 'aim' && !!drag.over);
 
   // opponent strip
-  $('opp-backs').innerHTML = '<i></i>'.repeat(Math.min(o.hand.length, 6));
+  setHtml($('opp-backs'), '<i></i>'.repeat(Math.min(o.hand.length, 6)));
   $('opp-hand').textContent = `${T.hand} ${o.hand.length}`;
   $('opp-deck').textContent = o.deck.length ? `${T.deck} ${o.deck.length}` : T.fatigueNext(o.fatigue + 1);
   $('opp-deck').classList.toggle('warn', !o.deck.length);
@@ -550,14 +820,14 @@ function render() {
 
   // desktop rail counts
   const fat = (q) => (q.deck.length ? q.deck.length : `0 · ${T.fatigueNext(q.fatigue + 1)}`);
-  $('rail-counts').innerHTML = `<div><dt>${T.opp}</dt><dd>${T.deck} <b>${fat(o)}</b></dd><dd>${T.hand} <b>${o.hand.length}</b></dd></div>`
-    + `<div><dt>${T.you}</dt><dd>${T.deck} <b>${fat(p)}</b></dd><dd>${T.hand} <b>${p.hand.length}</b></dd></div>`;
+  setHtml($('rail-counts'), `<div><dt>${T.opp}</dt><dd>${T.deck} <b>${fat(o)}</b></dd><dd>${T.hand} <b>${o.hand.length}</b></dd></div>`
+    + `<div><dt>${T.you}</dt><dd>${T.deck} <b>${fat(p)}</b></dd><dd>${T.hand} <b>${p.hand.length}</b></dd></div>`);
 
   // mana
   let html = '';
   for (let i = 0; i < p.maxMana; i++) html += `<i class="gem ${i < p.mana ? 'full' : ''}"></i>`;
   for (let i = 0; i < p.bonus; i++) html += '<i class="gem bonus full"></i>';
-  $('mana').innerHTML = `<span class="gems" data-id="mana-sweep">${html}</span><span class="mana-num"><b>${p.mana}</b>/${p.maxMana}${p.bonus ? ` <em>+${p.bonus}</em>` : ''}</span>`;
+  setHtml($('mana'), `<span class="gems" data-id="mana-sweep">${html}</span><span class="mana-num"><b>${p.mana}</b>/${p.maxMana}${p.bonus ? ` <em>+${p.bonus}</em>` : ''}</span>`);
   $('mana').setAttribute('aria-label', `Mana ${p.mana} of ${p.maxMana}${p.bonus ? `, plus ${p.bonus} bonus` : ''}`);
 
   // controls and status
@@ -648,10 +918,11 @@ function keyFocus() {
 
 function beginPlay(iid) {
   const s = G.state, info = E.playInfo(s, G.human, iid);
-  if (!info.ok) { toast(reasonText(info.reason)); return; }
+  if (!info.ok) { deny(info.reason); return; }
   const def = info.def;
   if (def.type === 'minion' && s.players[G.human].board.length > 0) {
     G.sel = { mode: 'place', card: iid };
+    SND.cue('lift');
     render();
     selFocus();
     return;
@@ -677,8 +948,8 @@ function chooseTarget(id) {
     if (sel.source === id) { clearSel(); return; }
     if (sel.kind === 'attack') {
       const info = E.attackInfo(G.state, sel.source);
-      toast(reasonText(info.guarded ? 'guard' : info.surgeOnly ? 'surgeHero' : 'badTarget'));
-    } else toast(reasonText('badTarget'));
+      deny(info.guarded ? 'guard' : info.surgeOnly ? 'surgeHero' : 'badTarget');
+    } else deny('badTarget');
     return;
   }
   if (sel.kind === 'attack') run({ type: 'attack', source: sel.source, target: id });
@@ -698,6 +969,7 @@ function tapChar(id) {
   if (!G.busy && c.pl === G.human && s.active === G.human && s.phase === 'main') {
     const info = E.attackInfo(s, id);
     if (info.ok) {
+      SND.cue('lift');
       G.sel = { mode: 'target', kind: 'attack', source: id, targets: info.targets, hint: attackHint(info) };
       render();
       selFocus();
@@ -714,7 +986,8 @@ function tapPower(pl) {
   if (pl !== G.human || G.busy) { inspectKeeper(pl); return; }
   if (G.sel && G.sel.kind === 'power') { clearSel(); return; }
   const info = E.powerInfo(G.state, G.human);
-  if (!info.ok) { toast(reasonText(info.reason)); return; }
+  if (!info.ok) { deny(info.reason); return; }
+  SND.cue('lift');
   G.sel = { mode: 'target', kind: 'power', source: 'pw' + pl, targets: info.targets, hint: powerHint() };
   render();
   selFocus();
@@ -791,6 +1064,7 @@ function startDrag(e) {
   const { kind, id, el, info, pid } = press;
   try { el.setPointerCapture(pid); } catch { /* capture is a nicety */ }
   drag = { kind, id, el, pid, mode: 'aim', over: false, slot: null, touch: e.pointerType !== 'mouse' };
+  SND.cue('lift');
   aim.focusEl = null; aim.x = e.clientX; aim.y = e.clientY;
   if (kind === 'card') {
     const def = info.def;
@@ -828,6 +1102,7 @@ function dropDrag(e) {
   const d = drag;
   drag = null; press = null;
   swallow = performance.now() + 350;
+  if (d.card && d.over) { const r = d.card.getBoundingClientRect(); G.drop = { id: d.id, x: r.left + r.width / 2, y: r.top + r.height / 2, font: getComputedStyle(d.card).fontSize, t: performance.now() }; }
   endDragVisuals(d);
   if (d.mode === 'place') { if (d.over) afterSlot(d.id, d.slot); }
   else if (d.mode === 'cast') { if (d.over) run({ type: 'play', card: d.id }); }
@@ -971,6 +1246,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase(), a = document.activeElement;
   if (k === 'e') { if (!$('btn-end').disabled) $('btn-end').click(); return; }
   if (k === 'l') { openLedger(); return; }
+  if (k === 'm') { toggleSound(); return; }
   if (k === 'i' && a && a.closest('#battle')) {
     if (a.classList.contains('token')) inspectMinion(a.dataset.id);
     else if (a.classList.contains('hero')) inspectKeeper(+a.dataset.id[1]);
@@ -1117,6 +1393,7 @@ function inspectKeeper(pl) {
 function openMenu() {
   const n = h('div', 'menu', `<h2>${T.menu}</h2>
     <button class="btn" data-a="ledger">${T.ledger}</button>
+    <button class="btn sound-row" type="button" data-sound="text"></button>
     <button class="btn danger" data-a="concede">${T.concede}</button>
     <button class="btn" data-a="leave">${T.leave}</button>
     <button class="btn primary" data-a="close" data-focus>${T.close}</button>`);
@@ -1135,6 +1412,7 @@ function openMenu() {
     }
   };
   openSheet(n, { cls: 'narrow', label: T.menu });
+  renderSound();
 }
 async function concede() {
   const s = G.state;
@@ -1187,6 +1465,7 @@ function showResult() {
 }
 
 railIdle();
+renderSound();
 initDeckUi({ lib: LIB, startMatch, goHome, renderHome });
 showScreen('home');
 renderHome();

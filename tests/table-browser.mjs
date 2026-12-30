@@ -155,7 +155,7 @@ check(lay.statPx >= 14, `token stats ${lay.statPx}px`);
       const items = [...document.querySelectorAll('.pk-item')];
       const c = items[0].querySelector('.card').getBoundingClientRect(), b = items[0].querySelector('[data-play]').getBoundingClientRect();
       const sheet = document.getElementById('sheet').getBoundingClientRect();
-      return { n: items.length, cardW: Math.round(c.width), rulesPx: parseFloat(getComputedStyle(items[0].querySelector('.c-rules')).fontSize), playH: b.height, fits: sheet.bottom <= innerHeight + 0.5 && sheet.top >= -0.5, ok: document.querySelectorAll('.pk-item.ok').length };
+      return { n: items.length, cardW: Math.round(c.width), rulesPx: parseFloat(getComputedStyle(items[0].querySelector('.c-rules')).fontSize), playH: items[0].querySelector('[data-play]').offsetHeight, fits: sheet.bottom <= innerHeight + 0.5 && sheet.top >= -0.5, ok: document.querySelectorAll('.pk-item.ok').length };
     });
     notes.picker = pk;
     check(pk.n === 10 && pk.cardW >= 120 && pk.playH >= 44 && pk.fits && pk.rulesPx >= 9, 'picker layout ' + JSON.stringify(pk));

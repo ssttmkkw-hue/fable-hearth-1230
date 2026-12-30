@@ -177,3 +177,99 @@ Responsive table and interaction: the expanded hand picker for crowded hands (th
 ### Next concrete task (round 4)
 
 Opponent and presentation: replace the two-step bot with the lethal pass plus bounded beam search (width 10, depth 4, time cap, repeated-state guard), add the tactical fixtures from the brief, then re-measure starter balance and tune with before/after numbers. Give each of the 48 cards its own illustration, add board scenery (tide gauges, kiln vents, cloud insets), finish the motion table (draw from deck, card-to-token carry, death sparks, spell waves, crystal sweep) driven from measured positions, review reduced motion by eye, add synthesized audio with the mute toggle on home and in battle, and profile a busy turn. While in the playback code, try to reproduce the intermittent stall with timer diagnostics on.
+
+---
+
+## Round 4 of 5 · Opponent and presentation · 2026-12-30
+
+### Completed
+
+- **Opponent search** (`js/ai.js`, rewritten; still no DOM and still only `legalActions`/`apply` on a determinized copy):
+  - *Lethal pass first*: a depth-first search (12 steps, 5,000 nodes) over damage-relevant actions, pruned by an upper bound on the damage still reachable this turn and by a table of seen positions. It finds Guard removal by spell or Surge, buffs before attacks, the power, Reserve Bell and direct damage, and respects that a Surge minion cannot hit the keeper on its first turn.
+  - *Beam search*: width 10, depth 5, 2,600 simulated actions per decision, with equivalent positions merged (own row order, identical copies, equal targets) and only the rightmost slot considered. The UI also passes an 80 ms wall-clock cap; the node budgets alone keep tests reproducible. One action is returned and the plan is recomputed after every resolved step, so real draws are taken into account as they happen.
+  - *Unknowns*: the opposing hand and both deck orders are anonymised as before. Cards drawn inside a simulation cannot be played there and count as one unknown card each.
+  - *Evaluation*: win/loss, own survival against the attack already on the table (through own Guards, plus the known Rivet ping), lethal fatigue next turn, both rows (attack, health, Guard, Shell, Last Light), known hand by cost, keeper pressure with extra weight near the finish, a penalty per burned card, mana only as a tiebreaker. Wasted healing and overkill lose the card's value and gain nothing, so they score below passing. Passing is always a candidate.
+  - *Archetypes*: Iva weighs enemy keeper damage 1.0 and own life 0.5; Oru 0.6 and 0.85 with a higher price on the enemy row. Ties are broken by a seeded jitter far smaller than any real difference.
+  - *Mulligan*: replaces 4+ cost cards, second copies of 3-cost cards, and targeted spells when no cheap minion is kept.
+  - *Pacing*: 400 ms before each opponent step, a 340 ms intent line before attacks, opposing plays shown face-up for 700 ms (minions) or 900 ms (spells). Measured gaps between opponent actions, including the previous action's playback: 0.9–2.5 s.
+- **48 unique illustrations** (`js/art.js`, 45 KB): every card ID, plus Wickling and Reserve Bell, has its own hand-authored inline SVG scene (backdrop plane, mid plane, rim-lit subject, focal light) in the three crew palettes. No filters, images, text or external references. The old shared-silhouette `art` fields were removed from `js/cards.js`. All art is original to this project.
+- **Board scenery** (`js/scenery.js`): each keeper's corner carries their crew's instrument, a brass kiln vent whose coals breathe for Kiln and a rain gauge that fills and drips for Tide, with a glass inset showing drifting cloud layers on the other side, and brass rivets in the timber frame. On phones only the opponent's corner has room; from 700 px wide both do; the short-landscape rail layout has none.
+- **Motion table**, all driven by the recorded rule events and paced by timers (never by animation callbacks):
+  - Draw: the card leaves the deck chip face-down, turns over midway (300 ms) and the fan settles; opposing draws are a card back from deck chip to hand chip; a burned card is shown, then flares into paper sparks.
+  - Play: neighbours spread (150 ms), the card is carried from the hand, or from where a drag released it, to its slot (240 ms), compresses into the token (120 ms) and a brass or water ripple follows. Opposing plays are carried from the face-up reveal. Own spells rise to the channel and dissolve.
+  - Attack: pull back 65, lunge 105, hold 45, return 155, with both recipients flashing at contact.
+  - Damage and healing: an impact ring and signed numbers (620 ms, 70 ms stagger), armor absorbed shown as its own number, Shell breaking into shards, healing as a green bead and droplets, armor as a steel ring.
+  - Spells: a coal arc or water bead for single targets (280 ms), one sweep across each affected row for area effects (320 ms) with the numbers landing together.
+  - Death: desaturate and split into paper sparks (260 ms), then the gap closes (150 ms). A unit with a Last Light leaves a glowing mark at its place until its trigger fires, and its effect starts from there.
+  - Turn and ending: crystals light in sequence, the banner stays inside the channel ribbon, the losing portrait goes dark and the winner's flares with a beacon ring for about 750 ms before the result sheet.
+  - Every position is measured at the moment of the cue, so resizing between events is harmless.
+- **Reduced motion**: no travelling cards, projectiles, sweeps, particles, rings, lunge, shake or ambient scenery; snapshots are placed at once with short fades, and the numbers, labels, toasts, status line and ledger carry the information.
+- **Audio** (`js/audio.js`): 26 short cues synthesized with Web Audio (oscillators and filtered noise, nothing sampled or loaded): paper, draw, brass tap, landing, water, wave, coal, swing, impact, thud, armor, Shell break, heal, buff, death, mana, low mana, refusal, both turn chimes and the closing beacon for win, loss and draw. Started on the first gesture, master gain into a limiter, at most 10 voices, suspended while the tab is hidden. A **sound toggle** sits on the home screen, in the battle menu and in the desktop rail, and `M` toggles it; the choice is stored in `windharbor.settings.v1`. If Web Audio is missing or throws, every cue is a no-op.
+- **Performance work** found by profiling (below): ambient pulses (ready units, usable power, End Turn nudge, target reticles, scenery) now animate only opacity and transform; hit, heal and Shell flashes are overlays instead of filters on the unit art; positions are read in one batch before effects are added; unchanged markup is not rewritten.
+
+### Balance change (evidence, before and after)
+
+- **Problem**: with the brief's starter lists the new search lost as Iva almost as often as the round 1 bot did: **7.9% Iva wins over 1,000 seeded duels** (12% going first, 4% second, median 23 turns). New bot as Iva against the old bot as Oru: 15.5% of 200. Five different weightings and a search eight times larger moved it by at most a few points, so it is the lists, not the bot.
+- **Cause**: turn-by-turn traces show Festival Rush with an empty hand by about turn 13 with Oru still above 15 health, then losing to Guards, Sluice Gate and an 8/8 Roc. No single card explains it: replacing one pair in Long Watch left Iva at 19% or lower, the best single swap into Festival Rush among cards costing 6 or less reached 22%, and the only single swap that reached 40% was giving Iva the Roc as well. Number changes to eleven different cards, one at a time, each moved it by 4 points or less.
+- **Change (lists only, no card numbers)**:
+  - Festival Rush: Wick Basket → **Tin Parade** (N03 → K05), Ferry Beetle → **Redshift Gong** (N05 → K10), Chart Diver → **Ash Sail Barge** (N11 → K11). New list: N02 N16 K01 K03 K04 K05 K06 K07 K09 K10 K11 K12. Curve 0/4/6/4/6/2/2/0, 16 minions, 8 spells (was 0/6/6/6/4/0/2/0, 18 and 6).
+  - Long Watch: Skyvault Roc → **Lighthouse Walker** (N24 → N23). New list: N01 N05 N08 N11 N15 N21 N23 T03 T05 T07 T08 T10. Curve and totals unchanged.
+  - Both blurbs were updated to match. This departs from the two starter lists in `docs/fable-prompt.md` section 2; the prompt file itself is left as written.
+- **After**: 44.9% Iva over 1,000 duels on fresh seeds (42% going first, 48% second), 41.6% over another 1,000 (`node tests/sim.mjs 1000`: 416 to 584, Iva 200/500 going first and 216/500 going second, first seat won 48.4%). Mirrors: Iva first seat 56% of 400, Oru first seat 51% of 400.
+- **Cost**: games are longer. Median 30 turns (10th to 90th percentile 19 to 42) instead of 23, and 15–17% of bot-vs-bot starter duels now end by fatigue. Oru mirrors run a median of 35 turns.
+- Random legal decks stay even: 106 to 94 over 200 (`tests/sim-custom.mjs`), all 48 designs played.
+- These are bot-against-bot numbers. Human difficulty was not measured: no person has played this build.
+
+### Tests run and observed results
+
+- `npm test`: **101 passed, 0 failed** (37 engine and AI, 51 cards, 13 decks). New this round: lethal through a Guard using a spell, Chime Captain and the power; lethal paid for by Reserve Bell; Surge clearing a Guard without being counted against the keeper (and no lethal claimed one point short); a keeper behind Guard is never attacked; the profitable Shell trade; Kiln Spill held when it would kill its own army and played when only the enemy pays; passing with no moves; never drawing itself to death at lethal fatigue; taking a win while facing lethal fatigue; not burning a card with a full hand; no power without a heal target; identical choices whatever the hidden hand and deck order contain; node budget and repeatability; mulligan; and one distinct illustration per card with no external references.
+- `node tests/sim.mjs 100`: 100 finished, **0 illegal actions, 0 stalls**, Iva 52, Oru 48 (Iva 24/50 going first, 28/50 second), median 34 turns, 24 by fatigue. `node tests/sim-custom.mjs 200`: 200 finished, 0 failures, 106 to 94, median 23 turns.
+- New bot against the round 1 bot, same decks, 200 games each: 64.5% as Iva in the mirror, 53% as Oru in the mirror.
+- **New `tests/presentation-browser.mjs`** (headless Chrome 157 through puppeteer-core): **0 problems at 320×568, 390×844, 844×390, 768×1024 and 1440×900.** Each run checks:
+  - the home sound toggle (44 px, labelled, mutes, stored, survives a reload), all 26 cues scheduling on a running context, none when muted, and a burst of 60 cues not throwing; the battle menu toggle and `M`;
+  - scenery present for the right crews, inside the viewport, overlapping no keeper, power, chip or button, and no page scroll;
+  - a scripted turn through the normal action path (minion from hand, area spell killing units including a Last Light, a targeted spell into armor, an attack into a Shell, a buff, a two-card draw, the power, End Turn and the opponent's reply): every expected effect appeared, the effects layer was empty afterwards and the turn came back;
+  - the same turn under `prefers-reduced-motion`: none of the travelling or particle effects, all of the textual ones, scenery still, quicker overall (about 5 s against 18 s);
+  - opponent pacing (gaps 0.9–2.5 s over nine actions) and decision time on a crowded position (median 48–65 ms, worst 120 ms, unthrottled);
+  - a page where `AudioContext` throws: the match continues, the toggle still works.
+- **Frame timing, busy turn** (two full rows, Kiln Spill with four Last Lights, Redshift Gong, five attacks, Foundry Comet; about 11.6 s; CPU throttled 4×; headless Chrome without a GPU, so painting is on the CPU):
+
+  | Viewport | Frames | Median | 95th pct | Worst | Over 33 ms | Over 50 ms |
+  |---|---:|---:|---:|---:|---:|---:|
+  | 320×568 | 676 | 16.7 ms | 16.8 ms | 83 ms | 5 | 1 |
+  | 390×844 | 664 | 16.7 ms | 16.8 ms | 67 ms | 8 | 1 |
+  | 844×390 | 669 | 16.7 ms | 16.8 ms | 67 ms | 9 | 1 |
+  | 768×1024 | 609 | 16.7 ms | 33.4 ms | 67 ms | 34 | 8 |
+  | 1440×900 | 613 | 16.7 ms | 33.4 ms | 83 ms | 35 | 7 |
+
+  Before the performance work the 390×844 run measured a 50 ms 95th percentile, 89 of 493 frames over 33 ms and a worst frame of 267 ms. A trace showed the idle table using the whole main thread at 4× throttle (style, paint and raster every frame from box-shadow, filter and SVG animations); after the change an idle 4 s trace has no style, layout or paint work at all. This is a throttled desktop, not a phone.
+- Regressions, all five viewports each: `tests/browser.mjs` (full match per starter through the UI, rematch, concede, leave) **0 problems**; `tests/table-browser.mjs` **0 problems**; `tests/decks-browser.mjs` **0 problems**. No stall in any of the 15 runs.
+- Nested URL with reduced motion (`/repo/?auto=1&speed=6`, 390×844): bot-driven match reached the result sheet in 27 turns; 13 requests, all inside the folder, none failed, no page or console errors.
+- Reviewed by eye: all 50 illustrations on a contact sheet at 150 px and in 60 px arched and round crops; the editor grid with the new art; home with the toggle; the table at 320×568, 390×844 and 1440×900; the sweep, death, Shell and draw moments mid-animation; the reduced-motion end state.
+
+### Defects found and fixed during self-test
+
+- The own keeper's vent sat behind the portrait on phones; scenery is now limited to corners that have room.
+- The scripted turn cleared ten units with one forced style recalculation per unit (each flash restarted its animation separately, and each effect measured its position after the previous one had been added). Flashes restart in one batch and positions are read first.
+- `tests/table-browser.mjs` measured the picker's Play button while its sheet was still scaling in (43.995 px against a 44 px minimum); it now reads the layout height. `tests/decks-browser.mjs` and the deck tests were updated for the new starter lists.
+
+### Known issues and limits
+
+- **No human has played this round.** "Play both sides against the bot" was done by the scripted player in `tests/browser.mjs` (one full match per starter per viewport) and by bot-driven matches, not by a person. Sound was verified as scheduled on a running audio context, never listened to; levels and character of the cues are unreviewed. Touch is still emulated; no physical phone.
+- The intermittent stall from rounds 1 and 3 did not recur in 15 full-match runs, and was not reproduced or explained. Timers still pace playback, so a page whose timers stop would still strand a turn; Menu → Leave works.
+- Starter games are long under bot play (median 30 turns, about one in six to fatigue). If human games run past the 12-minute target, the first lever is the search's own caution, not card numbers.
+- The bot has no model of the opponent's reply beyond the damage already on the table: it does not play around area spells or hold cards against a board clear. It never looks more than five of its own actions ahead in one decision.
+- A projectile takes its colour from the caster's keeper, not the card's crew (a Tide spell in an Iva deck throws a coal arc).
+- A unit at zero or negative health shows that number for the 270 ms before its death animation.
+- Banner Tailor's four-line rules text sits close to the stat badges on editor tiles.
+- Opponent turns with many actions take a while (nine actions took about 15 s); there is no speed setting in the UI (`?speed=2` exists for development).
+- Carried over: no screen-reader pass; keyboard order in short landscape follows the portrait zone order; unsaved editor changes are lost on reload without a prompt.
+
+### How to run
+
+- As before, plus: `NODE_PATH=<dir with puppeteer-core>/node_modules node tests/presentation-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`, and `node tests/sim.mjs [games] [firstSeed]` now reports wins by seat.
+- Diagnostics: `__wh.ai` (nodes searched, whether a lethal line was found, whether the search was cut short), `__wh.audio` (state, cue names), `__wh.run(action)` submits an action through the same path as the controls.
+
+### Next concrete task (round 5)
+
+Release pass: run the whole acceptance matrix from section 7 against a fresh static serve and a nested URL (both seats, controlled victory, defeat, draw and concession, rapid taps, resize mid-selection, background and resume, corrupt storage, blocked writes), fix what it finds, check that no asset has outside provenance and that there are no external requests, rewrite the root README (launch, controls, tests, known limits, the starter-list change), keep `docs/fable-prompt.md` and `docs/README.md` intact, and finish this log. Worth doing if time allows: an in-game speed setting for opponent turns, projectile colour by card crew, clamping displayed health at zero, and a first real listen to the audio.

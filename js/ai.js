@@ -1,9 +1,13 @@
-// Baseline opponent. Uses only legal actions and a determinized view that hides
-// the other hand, both deck orders and future draws. Short two-step lookahead.
-import { CARDS } from './cards.js';
-import { apply, clone, legalActions, other, availableMana } from './engine.js';
+// Opponent. Plans on a determinized copy that hides the other hand, both deck orders and
+// future draws, using the same legal actions as the human. Each decision runs a cheap
+// lethal pass, then a bounded beam search over short sequences, and returns one action.
+// The caller applies it and asks again, so the plan is recomputed after every resolved step.
+import { CARDS, KEEPERS } from './cards.js';
+import { apply, clone, legalActions, other, availableMana, atkOf } from './engine.js';
 
 const UNKNOWN = 'N05'; // placeholder identity for hidden cards; never inspected by the evaluator
+
+export const SEARCH = { width: 10, depth: 5, nodes: 2600, lethalNodes: 5000, lethalDepth: 12 };
 
 function localRng(seed) {
   let a = seed | 0;
@@ -30,74 +34,232 @@ export function viewFor(s, pl) {
   return v;
 }
 
+/** Keep a 1–3 curve: replace 4+ cost cards, second copies of 3-cost cards and a third cheap copy. */
 export function chooseMulligan(s, pl) {
-  const seen = new Set(), out = [];
-  for (const c of s.players[pl].hand) {
-    const cost = CARDS[c.id].cost;
-    if (cost >= 4 || (cost >= 3 && seen.has(c.id))) out.push(c.iid);
-    seen.add(c.id);
+  const seen = new Map(), out = [];
+  const p = s.players[pl];
+  const cheap = p.hand.filter((c) => CARDS[c.id].cost <= 2 && CARDS[c.id].type === 'minion').length;
+  for (const c of p.hand) {
+    const def = CARDS[c.id], n = seen.get(c.id) || 0;
+    seen.set(c.id, n + 1);
+    if (def.cost >= 4 || (def.cost >= 3 && n >= 1)) out.push(c.iid);
+    // reactive spells are dead weight without an early body to play first
+    else if (def.type === 'spell' && def.target && !cheap) out.push(c.iid);
   }
   return out;
 }
 
+// Iva leans on pressure, Oru on stabilising. `face` scales damage dealt to the enemy keeper,
+// `life` own survival, `board`/`foeBoard` the two rows.
 export const WEIGHTS = {
-  iva: { own: 0.45, foe: 1.0, board: 1.0, foeBoard: 1.1 },
-  oru: { own: 0.8, foe: 0.65, board: 1.1, foeBoard: 1.1 },
+  iva: { life: 0.5, face: 1.0, board: 1.0, foeBoard: 1.05, card: 0.9, low: 12, finish: 12 },
+  oru: { life: 0.85, face: 0.6, board: 1.1, foeBoard: 1.25, card: 1.1, low: 15, finish: 8 },
 };
 
 function minionValue(m) {
-  return 0.6 + m.atk * 1.15 + m.hp * 0.9 + (m.guard ? 0.5 + m.hp * 0.1 : 0) + (m.shell ? 0.8 + m.atk * 0.25 : 0);
+  const def = CARDS[m.id];
+  let v = 0.7 + m.atk * 1.1 + m.hp * 0.9;
+  if (m.guard) v += 0.6 + m.hp * 0.15;
+  if (m.shell) v += 0.7 + m.atk * 0.3;
+  if (def.lastLight) v += 0.8;
+  return v;
+}
+const cardValue = (id) => (id === 'BELL' ? 0.3 : 0.6 + CARDS[id].cost * 0.22);
+
+/** Damage the visible enemy row can push past my Guards next turn (plus a known power ping). */
+export function incoming(s, me) {
+  const p = s.players[me], o = s.players[other(me)];
+  let atk = 0;
+  for (const m of o.board) atk += Math.max(0, m.atk);
+  let wall = 0;
+  for (const m of p.board) if (m.guard) wall += m.hp + (m.shell ? 2 : 0);
+  let n = Math.max(0, atk - wall);
+  if (o.keeper === 'iva') n += 1;
+  return n;
 }
 
-export function evaluate(s, me) {
+/**
+ * Score a position at the end of `me`'s own actions. `root` carries what was known when
+ * planning began, so cards drawn inside the simulation count as unknown cards.
+ */
+export function evaluate(s, me, root) {
   if (s.phase === 'over') return s.winner === me ? 1e6 : s.winner === 'draw' ? -5e5 : -1e6;
   const p = s.players[me], o = s.players[other(me)];
   const w = WEIGHTS[p.keeper] || WEIGHTS.iva;
   const myLife = p.hero.hp + p.hero.armor, foeLife = o.hero.hp + o.hero.armor;
-  let v = myLife * w.own - foeLife * w.foe;
-  // Being close to death matters more than the linear count suggests.
-  const threat = o.board.reduce((n, m) => n + Math.max(0, m.atk), 0);
-  if (myLife <= threat + 2) v -= 6;
-  if (foeLife <= 6) v += (7 - foeLife) * 0.6;
+  let v = myLife * w.life - foeLife * w.face;
+  // Life near zero is worth more than the linear count: low own life hurts, a low enemy invites the finish.
+  v -= Math.max(0, w.low - myLife) * 0.45;
+  v += Math.max(0, w.finish - foeLife) * 0.4;
+  // Survival against the counterattack that is already on the table.
+  const inc = incoming(s, me);
+  if (inc >= myLife) v -= 60;
+  else if (inc + 3 >= myLife) v -= 7;
+  // Fatigue that would finish me next turn is as good as lethal on board.
+  if (!p.deck.length && p.fatigue + 1 >= myLife) v -= 25;
   for (const m of p.board) v += minionValue(m) * w.board;
-  for (const m of o.board) v -= minionValue(m) * w.foeBoard * w.board;
-  v += p.hand.length * 0.55;
+  for (const m of o.board) v -= minionValue(m) * w.foeBoard;
+  let fresh = 0;
+  for (const c of p.hand) {
+    if (!root || root.hand.has(c.iid)) v += cardValue(c.id) * w.card;
+    else { fresh++; v += 1.15 * w.card; }
+  }
+  if (root) {
+    const burned = root.deck - p.deck.length - fresh;
+    if (burned > 0) v -= burned * 2.5;
+  }
   v += availableMana(p) * 0.01;
   return v;
 }
 
-function simulate(s, a) {
-  const c = clone(s);
-  return apply(c, a).ok ? c : null;
+const snapshot = (s, pl) => ({ hand: new Set(s.players[pl].hand.map((c) => c.iid)), deck: s.players[pl].deck.length });
+
+function stateKey(s, pl, root) {
+  const p = s.players[pl], o = s.players[other(pl)];
+  const mk = (m) => `${m.id}.${m.atk}.${m.temp}.${m.hp}.${m.maxHp}.${+m.guard}${+m.shell}${+m.sleeping}${+m.attacked}`;
+  return [p.hero.hp, p.hero.armor, p.mana, p.bonus, +p.powerUsed, p.fatigue, p.deck.length, o.hero.hp, o.hero.armor,
+    p.hand.map((c) => (root.hand.has(c.iid) ? c.id : '?')).sort().join(),
+    p.board.map(mk).sort().join(), o.board.map(mk).join()].join('|');
 }
 
-/** Pick the next action for the active seat. Always returns a legal action. */
-export function chooseAction(real, pl = real.active) {
-  const s = viewFor(real, pl);
-  const acts = legalActions(s, { compact: true }).filter((a) => a.type !== 'end');
-  const base = evaluate(s, pl);
-  let best = null, bestV = base + 0.05;
+/** Legal non-End actions using only cards known at the root; identical copies and equal targets collapse. */
+function options(s, pl, root) {
+  const p = s.players[pl], o = s.players[other(pl)], out = [], seen = new Set();
+  const sig = (id) => {
+    if (!id) return '';
+    if (id[0] === 'h') return id;
+    const m = p.board.find((x) => x.iid === id) || o.board.find((x) => x.iid === id);
+    return m ? `${m.id}.${m.atk}.${m.temp}.${m.hp}.${+m.guard}${+m.shell}${+m.sleeping}${+m.attacked}` : id;
+  };
+  for (const a of legalActions(s, { compact: true })) {
+    if (a.type === 'end') continue;
+    let k;
+    if (a.type === 'play') {
+      if (!root.hand.has(a.card)) continue;
+      k = 'p' + p.hand.find((c) => c.iid === a.card).id + '>' + sig(a.target);
+    } else if (a.type === 'attack') k = 'a' + sig(a.source) + '>' + sig(a.target);
+    else k = 'w>' + sig(a.target);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(a);
+  }
+  return out;
+}
+
+// ---------- lethal pass ----------
+/** Generous upper bound on keeper damage still available this turn (ignores mana and Guards). */
+function reach(s, pl, root) {
   const p = s.players[pl];
-  for (const a of acts) {
-    // Reserve Bell is only worth a card when it unlocks something this turn.
-    if (a.type === 'play' && p.hand.find((c) => c.iid === a.card).id === 'BELL') {
-      const avail = availableMana(p);
-      const unlocks = p.hand.some((c) => CARDS[c.id].cost === avail + 1) || (!p.powerUsed && avail === 1);
-      if (!unlocks) continue;
-      if (bestV < base + 0.06) { best = a; bestV = base + 0.06; }
-      continue;
-    }
-    const s1 = simulate(s, a);
-    if (!s1) continue;
-    let v = evaluate(s1, pl);
-    if (s1.phase !== 'over') {
-      for (const b of legalActions(s1, { compact: true })) {
-        if (b.type === 'end') continue;
-        const s2 = simulate(s1, b);
-        if (s2) v = Math.max(v, evaluate(s2, pl) - 0.02);
+  let ready = 0, dmg = 0, each = 0, single = 0;
+  for (const m of p.board) if (!m.attacked && !m.sleeping) { ready++; dmg += atkOf(m); }
+  for (const c of p.hand) {
+    if (!root.hand.has(c.iid)) continue;
+    const def = CARDS[c.id];
+    for (const op of [...(def.spell || []), ...(def.arrival || [])]) {
+      if (op.op === 'damage' && (op.who === 'enemyHero' || (op.who === 'target' && def.target === 'enemyChar'))) dmg += op.n;
+      else if (op.op === 'tempAtk' || op.op === 'buff') {
+        const n = op.n || op.atk || 0;
+        if (op.who === 'target') single += n; else each += n;
       }
     }
-    if (v > bestV) { bestV = v; best = a; }
   }
-  return best || { type: 'end' };
+  if (!p.powerUsed && KEEPERS[p.keeper].power.ops[0].op === 'damage') dmg += KEEPERS[p.keeper].power.ops[0].n;
+  return dmg + (ready ? single + each * ready : 0);
+}
+const lethalUseful = (s, pl, a) => {
+  if (a.type !== 'play') return true;
+  const def = CARDS[s.players[pl].hand.find((c) => c.iid === a.card).id];
+  if (def.type === 'spell') return !def.spell.every((op) => op.op === 'heal' || op.op === 'armor' || op.op === 'draw' || op.op === 'summon' || op.op === 'grant');
+  return !!def.arrival || def.kw.includes('surge');
+};
+
+/** Depth-first search for a sequence that wins this turn. Returns its first action or null. */
+export function findLethal(s, pl, root, budget = SEARCH.lethalNodes, deadline = Infinity) {
+  const foe = s.players[other(pl)];
+  if (reach(s, pl, root) < foe.hero.hp + foe.hero.armor) return null;
+  const seen = new Set();
+  let nodes = 0;
+  const face = (st, a) => {
+    if (a.target !== foe.hero.id) return 0;
+    if (a.type === 'attack') return 10 + atkOf(st.players[pl].board.find((m) => m.iid === a.source));
+    return 5;
+  };
+  const dfs = (st, depth) => {
+    const f = st.players[other(pl)].hero;
+    if (depth >= SEARCH.lethalDepth || reach(st, pl, root) < f.hp + f.armor) return false;
+    const acts = options(st, pl, root).filter((a) => lethalUseful(st, pl, a));
+    // buffs and removal first, then the biggest swings at the keeper last so they benefit
+    acts.sort((a, b) => face(st, a) - face(st, b));
+    // try direct finishing blows first when they alone are enough
+    for (const a of acts.slice().reverse()) {
+      if (++nodes > budget || (nodes % 64 === 0 && now() > deadline)) return false;
+      const c = clone(st);
+      if (!apply(c, a).ok) continue;
+      if (c.phase === 'over') { if (c.winner === pl) return a; continue; }
+      const k = stateKey(c, pl, root);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (dfs(c, depth + 1)) return a;
+    }
+    return false;
+  };
+  return dfs(s, 0) || null;
+}
+
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// ---------- beam search ----------
+/** Ranking inside the beam also credits what a line can still do this turn. */
+function promise(s, pl) {
+  const p = s.players[pl];
+  let v = availableMana(p) * 0.3;
+  for (const m of p.board) if (!m.attacked && (!m.sleeping || m.surge)) v += atkOf(m) * 0.55;
+  return v;
+}
+
+/**
+ * Pick the next action for the active seat. Always returns a legal action.
+ * opts.timeMs caps wall time (the UI passes one); the node budgets keep tests deterministic.
+ */
+export function chooseAction(real, pl = real.active, opts = {}) {
+  const s = viewFor(real, pl);
+  const root = snapshot(s, pl);
+  const deadline = opts.timeMs ? now() + opts.timeMs : Infinity;
+  const stats = opts.stats || {};
+  stats.nodes = 0; stats.lethal = false; stats.cut = false;
+
+  const kill = findLethal(s, pl, root, SEARCH.lethalNodes, deadline);
+  if (kill) { stats.lethal = true; return kill; }
+
+  const noise = localRng((real.seed ^ (real.turn * 31337)) + real.players[pl].hand.length * 97 + real.players[pl].mana * 13);
+  const pass = evaluate(s, pl, root);
+  let best = { type: 'end' }, bestV = pass + 0.05;
+  let beam = [{ s, first: null }];
+  const seen = new Set([stateKey(s, pl, root)]);
+  search:
+  for (let depth = 0; depth < SEARCH.depth && beam.length; depth++) {
+    const next = [];
+    for (const node of beam) {
+      for (const a of options(node.s, pl, root)) {
+        if (++stats.nodes > SEARCH.nodes || (stats.nodes % 32 === 0 && now() > deadline)) { stats.cut = true; break search; }
+        const c = clone(node.s);
+        if (!apply(c, a).ok) continue;
+        const first = node.first || a;
+        if (c.phase === 'over') {
+          if (c.winner === pl) return first;
+          continue;
+        }
+        const k = stateKey(c, pl, root);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        // seeded jitter far below any real difference: equal lines are chosen consistently per position
+        const v = evaluate(c, pl, root) + noise() * 0.02 - depth * 0.004;
+        if (v > bestV) { bestV = v; best = first; }
+        next.push({ s: c, first, rank: v + promise(c, pl) });
+      }
+    }
+    next.sort((x, y) => y.rank - x.rank);
+    beam = next.slice(0, SEARCH.width);
+  }
+  return best;
 }

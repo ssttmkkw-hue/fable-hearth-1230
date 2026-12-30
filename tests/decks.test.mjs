@@ -22,7 +22,7 @@ test('presets: 24 cards, two of each, legal, with the expected curves', () => {
     assert.ok(Object.values(d.cards).every((n) => n === 2));
     eq(D.expand(d).length, 24);
   }
-  assert.deepEqual(D.histogram(iva), { buckets: [0, 6, 6, 6, 4, 0, 2, 0], minions: 18, spells: 6, total: 24 });
+  assert.deepEqual(D.histogram(iva), { buckets: [0, 4, 6, 4, 6, 2, 2, 0], minions: 16, spells: 8, total: 24 });
   assert.deepEqual(D.histogram(oru), { buckets: [0, 2, 8, 4, 4, 2, 2, 2], minions: 18, spells: 6, total: 24 });
   // expand is sorted by cost then name and feeds the engine directly
   const costs = D.expand(iva).map((id) => CARDS[id].cost);
@@ -70,7 +70,7 @@ test('validation reports every kind of illegal list', () => {
 test('keeper change lists exactly the crew cards that would be removed', () => {
   const iva = D.presetDecks()[0];
   const lost = D.invalidatedBy(iva, 'oru');
-  assert.deepEqual(lost.map(([id]) => id).sort(), ['K01', 'K03', 'K04', 'K06', 'K07', 'K09', 'K12']);
+  assert.deepEqual(lost.map(([id]) => id).sort(), ['K01', 'K03', 'K04', 'K05', 'K06', 'K07', 'K09', 'K10', 'K11', 'K12']);
   assert.ok(lost.every(([, n]) => n === 2));
   eq(D.invalidatedBy(iva, 'iva').length, 0);
 });

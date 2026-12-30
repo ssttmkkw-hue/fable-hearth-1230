@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, attackInfo, playInfo, atkOf } from '../js/engine.js';
 import { CARDS, COLLECTIBLE, KEYWORDS } from '../js/cards.js';
+import { cardArt, ART_IDS } from '../js/art.js';
 import { fixture, act, hand, unit } from './helpers.mjs';
 
 const eq = assert.equal;
@@ -45,7 +46,7 @@ test('catalog matches the brief: names, costs, bodies, text, crews and keyword f
     if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text), `${id} ${k}`);
     eq(!!d.arrival, text.includes('Arrival:'), id + ' arrival');
     eq(!!d.lastLight, text.includes('Last Light:'), id + ' last light');
-    assert.ok(Array.isArray(d.art), id + ' art');
+    assert.ok(ART_IDS.includes(id), id + ' has its own illustration');
   }
   eq(CARDS.WICK.generated, true); eq(`${CARDS.WICK.atk}/${CARDS.WICK.hp}`, '1/1'); eq(CARDS.WICK.text, '');
   eq(CARDS.BELL.generated, true); eq(CARDS.BELL.cost, 0); eq(CARDS.BELL.type, 'spell');
@@ -314,4 +315,17 @@ test('generated designs: Wicklings have no Arrival and cannot be put in a deck; 
   const s = withCard('N03'); play(s);
   eq(stat(unit(s, 0)), '1/1'); eq(unit(s, 0).guard || unit(s, 0).shell || unit(s, 0).surge, false);
   eq(s.players[0].hand.length, 0);
+});
+
+test('art: every design has a distinct illustration and unknown IDs fall back', () => {
+  const seen = new Map();
+  for (const id of [...COLLECTIBLE, 'WICK', 'BELL']) {
+    const svg = cardArt(CARDS[id]);
+    assert.ok(svg.startsWith('<svg') && svg.includes('viewBox="0 0 100 100"'), id);
+    assert.ok(!/<image|href=|url\((?!#)/.test(svg), id + ' uses no external resource');
+    assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
+    seen.set(svg, id);
+  }
+  eq(seen.size, 50);
+  assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

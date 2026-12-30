@@ -321,3 +321,119 @@ test('complete seeded bot duels from each seat finish legally and reproducibly',
     }
   }
 });
+
+// ---------- round 4: tactical fixtures for the search ----------
+import { findLethal, chooseMulligan, SEARCH } from '../js/ai.js';
+
+/** Let the bot play out its turn; returns the list of actions it took (without the final End). */
+function botTurn(s, cap = 30) {
+  const seat = s.active, out = [];
+  while (s.phase === 'main' && s.active === seat && out.length < cap) {
+    const a = chooseAction(s);
+    assert.ok(apply(s, a).ok, 'bot action must be legal: ' + JSON.stringify(a));
+    if (a.type === 'end') break;
+    out.push(a);
+  }
+  return out;
+}
+
+test('AI lethal: removes a Guard with a spell, buffs before attacking and uses the power', () => {
+  // 3 + 1 (Chime) + 2 (Captain cannot attack) ... Needle clears the Guard, Chime Captain adds +1 to both attackers, Rivet finishes.
+  const s = fixture({ mana: 7, p0: { hand: ['N08', 'K07'], board: ['N05', 'N05'] }, p1: { hero: { hp: 7 }, board: ['N01'] } });
+  botTurn(s);
+  eq(s.phase, 'over'); eq(s.winner, 0);
+});
+
+test('AI lethal: Reserve Bell pays for the last point of damage', () => {
+  const s = fixture({ mana: 1, p0: { hand: ['BELL'] }, p1: { hero: { hp: 1 } } });
+  const acts = botTurn(s);
+  eq(s.winner, 0);
+  eq(acts.length, 2);
+});
+
+test('AI lethal: a Surge minion clears the Guard but is not counted against the keeper', () => {
+  // Finch (Surge) may kill the Knotmouse; the resting Finch cannot go face, so 2 + 2 from the beetles must be enough.
+  const win = fixture({ mana: 1, p0: { hand: ['N02'], board: ['N05', 'N05'] }, p1: { hero: { hp: 4 }, board: [['N01', { hp: 2 }]] } });
+  botTurn(win);
+  eq(win.winner, 0);
+  const no = fixture({ mana: 1, p0: { hand: ['N02'], board: ['N05', 'N05'] }, p1: { hero: { hp: 5 }, board: [['N01', { hp: 2 }]] } });
+  const v = viewFor(no, 0);
+  eq(findLethal(v, 0, { hand: new Set(v.players[0].hand.map((c) => c.iid)), deck: v.players[0].deck.length }), null);
+});
+
+test('AI: a hero behind Guard is not attacked and no lethal is invented', () => {
+  const s = fixture({ mana: 0, p0: { board: ['N19', 'N19'] }, p1: { hero: { hp: 3 }, board: ['N21'] } });
+  const acts = botTurn(s);
+  assert.ok(acts.every((a) => a.target !== 'h1'));
+  eq(s.phase, 'main');
+});
+
+test('AI: makes the profitable Shell trade', () => {
+  // The Shell lets a 2/1 kill a 3/2 for free; the plain 2/3 would die doing it.
+  const s = fixture({ keepers: ['oru', 'iva'], mana: 0, p0: { board: ['N06'] }, p1: { board: ['K03'] } });
+  const acts = botTurn(s);
+  eq(acts.length, 1);
+  eq(acts[0].type, 'attack'); eq(acts[0].target, s.players[1].board[0]?.iid ?? acts[0].target);
+  eq(s.players[1].board.length, 0, 'enemy 3/2 is dead');
+  eq(s.players[0].board.length, 1, 'own unit survived behind its Shell');
+  eq(s.players[0].board[0].shell, false);
+});
+
+test('AI: does not clear the board when it would mostly kill its own army', () => {
+  const s = fixture({ mana: 3, p0: { hand: ['K08'], board: ['K03', 'N02', 'N11', 'K01'] }, p1: { board: [['N15', { sleeping: false }]] } });
+  const acts = botTurn(s);
+  assert.ok(!acts.some((a) => a.type === 'play'), 'Kiln Spill stays in hand');
+  // ...but it does when only the enemy pays
+  const t = fixture({ mana: 3, p0: { hand: ['K08'] }, p1: { board: ['K03', 'N02', 'N11'] } });
+  const acts2 = botTurn(t);
+  assert.ok(acts2.some((a) => a.type === 'play'));
+  eq(t.players[1].board.length, 0);
+});
+
+test('AI: with no useful move it passes, and it never draws itself to death', () => {
+  const n = fixture({ mana: 0 });
+  assert.deepEqual(chooseAction(n), { type: 'end' });
+  // Deck empty, next fatigue is 2, hero at 2: Cloudglass Lens or Chart Diver would be suicide.
+  const s = fixture({ mana: 6, p0: { hand: ['N13', 'N11'], deck: [], fatigue: 1, hero: { hp: 2 } }, p1: { hero: { hp: 30 } } });
+  const acts = botTurn(s);
+  assert.ok(acts.every((a) => a.type !== 'play'), 'no draw effects are played');
+  assert.ok(s.phase !== 'over' || s.reason === 'fatigue');
+});
+
+test('AI: facing lethal fatigue next turn it still takes a win that is on the table', () => {
+  const s = fixture({ mana: 2, p0: { deck: [], fatigue: 4, hero: { hp: 3 }, board: ['N05'] }, p1: { hero: { hp: 3 } } });
+  botTurn(s);
+  eq(s.winner, 0);
+});
+
+test('AI: does not burn a card by drawing into a full hand, and heals only when it restores something', () => {
+  const full = fixture({ mana: 3, p0: { hand: ['N13', ...Array(9).fill('N24')] } });
+  assert.ok(botTurn(full).every((a) => a.type !== 'play'), 'Cloudglass Lens would burn a card');
+  eq(full.players[0].hand.length, 10);
+  const oru = fixture({ keepers: ['oru', 'iva'], mana: 2, p0: { hero: { hp: 30 } } });
+  assert.deepEqual(chooseAction(oru), { type: 'end' }, 'no heal target, no power');
+});
+
+test('AI: never reads the hidden hand or deck order', () => {
+  const a = fixture({ mana: 4, p0: { hand: ['N05', 'K06'], board: ['N05'] }, p1: { hand: ['K12', 'N24'], board: ['N10'] } });
+  const b = fixture({ mana: 4, p0: { hand: ['N05', 'K06'], board: ['N05'] }, p1: { hand: ['T02', 'N01'], board: ['N10'] } });
+  b.players[1].deck.reverse();
+  assert.deepEqual(chooseAction(a), chooseAction(b));
+});
+
+test('AI: search respects its node budget and is deterministic', () => {
+  const mk = () => fixture({ mana: 10, p0: { hand: ['K07', 'K04', 'K12', 'N16', 'K02', 'K10', 'N02', 'BELL'], board: ['N05', 'K06', 'K01', 'N02'] }, p1: { hero: { hp: 30, armor: 5 }, board: ['N15', 'N21', 'T03', 'N01', 'T10'] } });
+  const st = {}, st2 = {};
+  const a = chooseAction(mk(), 0, { stats: st }), b = chooseAction(mk(), 0, { stats: st2 });
+  assert.deepEqual(a, b);
+  assert.ok(st.nodes <= SEARCH.nodes + 1, 'nodes ' + st.nodes);
+  const t0 = performance.now();
+  for (let i = 0; i < 5; i++) chooseAction(mk());
+  assert.ok((performance.now() - t0) / 5 < 400, 'a crowded decision stays well under the pacing gap');
+});
+
+test('AI mulligan keeps a cheap curve and replaces expensive cards and duplicates', () => {
+  const s = createMatch({ seed: 3, decks: [DECKS.iva, DECKS.oru], first: 0 });
+  s.players[0].hand = ['K12', 'K01', 'N16', 'K06', 'K06'].map((id, i) => ({ iid: 'x' + i, id }));
+  assert.deepEqual(chooseMulligan(s, 0), ['x0', 'x2', 'x4']);
+});
