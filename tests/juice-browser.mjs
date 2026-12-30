@@ -244,6 +244,8 @@ await get(() => { window.__wh.state.players[0].mana = 10; window.__wh.refresh();
   check(alive > 0 && left === 0, `starting a challenge clears live particles (${alive} before, ${left} after)`);
 }
 await newMatch();
+// round 13: the opening draw now throws a short glint of its own; give it time to finish, then nothing may be left
+await wait(900);
 check(await get(() => document.querySelectorAll('#fx .pt, #fx .pt-ripple').length === 0 && window.__wh.fx.active === 0), 'a rematch starts with no particles');
 await page.close();
 

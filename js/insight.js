@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || []), ...(def.vigil || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -18,6 +18,7 @@ export function rolesOf(def) {
   if (def.slipstream) r.add('slipstream');
   if (def.flotilla) r.add('flotilla');
   if (def.resound) r.add('resound');
+  if (def.vigil) r.add('vigil');
   // a spell cheap enough to play before a Slipstream card in the same turn
   if (def.type === 'spell' && def.cost <= 2) r.add('cheapSpell');
   // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
@@ -33,7 +34,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound', 'vigil']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -129,6 +130,13 @@ export function analyze(deck, size = 24) {
     if (spells * k < 8) note('tip', 'resFew', { n: spells, names: names(res), cards: want(crew === 'kiln' ? ['K02', 'K04', 'N03', 'K05'] : ['N03', 'T05', 'N04', 'T02']) });
     else note('good', 'resPlan', { names: names(res), spells: names(cheapSp) });
   } else if (spells * k >= 10) note('tip', 'resAdd', { cards: want(['N28', crew === 'kiln' ? 'K16' : 'T16']) });
+  // --- Vigil: pays at the end of each turn the minion spends not attacking, so it wants Guards in front ---
+  const vig = mine.filter((id) => CARDS[id].vigil);
+  if (vig.length) {
+    const guards = mine.filter((id) => CARDS[id].kw.includes('guard'));
+    if (c('guard') < 5) note('tip', 'vigThin', { n: counts.guard, names: names(vig), cards: want(crew === 'tide' ? ['T03', 'N10', 'N15'] : ['N01', 'N10', 'N15']) });
+    else note('good', 'vigPlan', { names: names(vig), guards: names(guards.slice(0, 3)) });
+  } else if (c('guard') >= 8) note('tip', 'vigAdd', { cards: want(['N29', crew === 'kiln' ? 'K17' : 'T17']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
   return out;
@@ -170,6 +178,11 @@ const COMBOS = Object.freeze([
   { a: 'T16', b: 'T05', text: 'Piper first, then Rain Ledger: 3 armor, a card and a Wickling.' },
   { a: 'N28', b: 'T05', text: 'Crab first, then Rain Ledger: 3 armor, a card and +1/+1 on the Crab for good.' },
   { a: 'T16', b: 'T15', text: 'Each spell after the Piper adds a Wickling; once three minions are down the Cantor gives them all a Shell.', turns: 2 },
+  { a: 'K17', b: 'K02', text: 'Let the Salamander bank two turns of +2 attack, then Quick Temper: an 8-attack swing from a three-mana minion.', turns: 3 },
+  { a: 'N10', b: 'K17', text: 'Anchor Pup one turn, the Salamander behind it the next: attacks must go through the Guard while it grows.', turns: 2 },
+  { a: 'N10', b: 'N29', text: 'Anchor Pup in front, the Heron behind: 2 armor at the end of every turn the Heron is left alone.', turns: 2 },
+  { a: 'T03', b: 'T17', text: 'Locksmith first, then the Scribe behind the Guard: it draws the turn it lands and again every turn it does not attack.', turns: 2 },
+  { a: 'T17', b: 'T04', text: 'Glass Buoy on the Scribe: a shelled Guard that never needs to attack and draws every turn.', turns: 2 },
   { a: 'K05', b: 'K10', text: 'Three Wicklings one turn, the Gong the next: +2 attack each and a card. They cannot attack the turn they arrive, so this takes two turns.', turns: 2 },
   { a: 'N03', b: 'N22', text: 'Two Wicklings, then the Muster makes every minion you have +2/+2 for good.' },
   { a: 'N04', b: 'N06', text: 'Play the Runner one turn and Chalk it the next: a 3/3 that still has its Shell.', turns: 2 },

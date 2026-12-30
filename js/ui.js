@@ -945,6 +945,31 @@ function echoArcs(pt, width = 80, ms = 520) {
   n.style.setProperty('--w', Math.round(width) + 'px');
   n.style.setProperty('--ms', dur(ms) + 'ms');
 }
+/** Vigil's own shape: a tall lantern glow that swells over the watcher with a beam rising from it. */
+function lampGlow(pt, width = 70, ms = 560) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('vig-lamp', pt.x, pt.y, dur(ms) + 120, '<b></b><b></b>');
+  n.style.setProperty('--w', Math.round(width) + 'px');
+  n.style.setProperty('--ms', dur(ms) + 'ms');
+}
+/** Healing: small crosses float up from the mended character, more of them for a larger heal. */
+function plusRise(pt, n = 3, spread = 30) {
+  if (!pt || reduced.matches) return;
+  for (let i = 0; i < n; i++) {
+    const x = pt.x + (Math.random() - 0.5) * spread * 1.6, y = pt.y + (Math.random() - 0.3) * spread * 0.6;
+    const ms = dur(520 + Math.random() * 200);
+    const node = fxNode('heal-plus', x, y, ms + dur(i * 70) + 60);
+    node.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-90%) scale(1.1)', opacity: 1, offset: 0.3 }, { transform: `translate(${((Math.random() - 0.5) * 16).toFixed(1)}px, ${(-spread * 1.5).toFixed(1)}px) translate(-50%,-50%) scale(.7)`, opacity: 0 }],
+      { duration: ms, delay: dur(i * 70), easing: 'ease-out', fill: 'both' });
+  }
+}
+/** A card leaving a deck: a glint on the deck chip and a few flecks thrown toward the hand. */
+function deckGlint(chip, crew, up) {
+  if (!chip || reduced.matches) return;
+  const c = center(chip);
+  pulse(chip, 'drawn', 360);
+  P.emit(c, crew, { mode: 'cone', angle: up ? -Math.PI / 2 : Math.PI * 0.75, arc: 1.1, count: 4, spread: 30, ms: 300 });
+}
 /**
  * Every spell leaves a mark over the channel as it is cast: a turning copper triangle for Kiln, widening
  * water ovals for Tide, a brass ring for the commons, larger for dearer spells. Decoration only.
@@ -1060,7 +1085,14 @@ async function animate(ev) {
     case 'draw':
       show(ev.snap);
       SND.cue('draw');
-      if (ev.pl === me) { flyDraw(ev.iid); await sleep(330); } else { flyBack(); await sleep(190); }
+      if (ev.pl === me) {
+        deckGlint($('my-deck'), KEEPERS[ev.snap.players[me].keeper].crew, false);
+        flyDraw(ev.iid);
+        // the card settles into the fan with a short glint of its own crew
+        const iid = ev.iid;
+        after(() => { const el = handEl(iid); if (el) { pulse(el, 'arrived', 420); const c = center(el); P.emit({ x: c.x, y: c.y - el.offsetHeight * 0.4 }, CARDS[ev.card].crew, { mode: 'up', count: 4, spread: el.offsetWidth * 0.4, ms: 320 }); } }, dur(290));
+        await sleep(330);
+      } else { deckGlint($('opp-deck'), KEEPERS[ev.snap.players[ev.pl].keeper].crew, true); flyBack(); await sleep(190); }
       break;
     case 'burn': show(ev.snap); toast(entry.text); await burnCard(ev); break;
     case 'fatigue': {
@@ -1137,6 +1169,8 @@ async function animate(ev) {
     case 'attack': {
       show(ev.snap);
       lastAtk = { src: ev.src, target: ev.target };
+      // a Vigil minion that attacks gives up its watch: the lantern goes out with a small puff
+      { const a = E.findChar(ev.snap, ev.src), tok = elFor(ev.src); if (a && a.kind === 'minion' && CARDS[a.obj.id].vigil && tok) { const r = tok.getBoundingClientRect(); burst({ x: r.left + r.width / 2, y: r.top + 2 }, 'paper', 5, 20, 260); } }
       await lunge(ev.src, ev.target);
       // a Guard taking the blow for its side shows its plate at contact
       const c = E.findChar(ev.snap, ev.target);
@@ -1163,7 +1197,7 @@ async function animate(ev) {
     case 'heal':
       if (ev.n && ev.src && ev.src !== ev.id) await bolts(ev.src, [ev.id], 'mend');
       show(ev.snap);
-      if (ev.n) { pop(ev.id, '+' + ev.n, 'heal'); flash(ev.id, 'mend'); burst(posOf(ev.id), 'drop', 6, 34, 420); SND.cue('heal'); }
+      if (ev.n) { const at = posOf(ev.id); pop(ev.id, '+' + ev.n, 'heal'); flash(ev.id, 'mend'); burst(at, 'drop', 6, 34, 420); ring(at, 'mendring', 460); plusRise(at, 2 + Math.min(ev.n, 4), ev.id[0] === 'h' ? 40 : 28); P.emit(at, 'tide', { mode: 'in', count: 4 + Math.min(ev.n, 4), spread: 54, ms: 380, variant: 0 }); SND.cue('heal'); }
       await sleep(380);
       break;
     case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); ring(posOf(ev.id), 'steel', 380); P.emit(posOf(ev.id), 'common', { mode: 'in', count: 5 + Math.min(ev.n, 5), spread: 60, ms: 360 }); SND.cue('armor'); await sleep(380); break;
@@ -1267,6 +1301,19 @@ async function animate(ev) {
       await sleep(300);
       break;
     }
+    case 'vigil': {
+      // the watcher that did not attack: its lantern swells and a beam rises; the armor, card or attack follows as its own event
+      show(ev.snap);
+      const at = posOf(ev.src), tok = elFor(ev.src);
+      lampGlow(at, (tok ? tok.offsetWidth : 60) * 1.5, 540);
+      if (at) P.emit({ x: at.x, y: at.y + (tok ? tok.offsetHeight * 0.25 : 0) }, CARDS[ev.card].crew, { mode: 'up', count: 7, spread: (tok ? tok.offsetWidth : 60) * 0.55, ms: 420 });
+      if (tok) pulse(tok, 'watching', 560);
+      kwPop(null, 'vigil', at);
+      if (reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(340);
+      break;
+    }
     case 'flotilla': {
       // three pennants run up over the card that earned its bonus; the draw, damage or Shells follow as their own event
       show(ev.snap);
@@ -1285,7 +1332,17 @@ async function animate(ev) {
     }
     case 'trigger': {
       const m = marks.get(ev.src);
-      if (m) { m.el.classList.add('fire'); kwPop(null, 'lastLight', { x: m.x, y: m.y }); SND.cue('trigger'); after(() => { m.el.remove(); }, dur(700)); }
+      if (m) {
+        m.el.classList.add('fire'); kwPop(null, 'lastLight', { x: m.x, y: m.y }); SND.cue('trigger'); after(() => { m.el.remove(); }, dur(700));
+        // the light that stayed behind opens: rays turn once, a ring widens and the crew's particles scatter
+        if (!reduced.matches) {
+          const at = { x: m.x, y: m.y }, crew = CARDS[ev.card].crew;
+          const rays = fxNode('ll-rays crew-' + crew, at.x, at.y, dur(620) + 60);
+          rays.style.animationDuration = dur(620) + 'ms';
+          ring(at, crew === 'tide' ? 'water' : 'brass', 460);
+          P.emit(at, crew, { mode: 'out', count: 10, spread: 58, ms: 420 });
+        }
+      }
       await sleep(m ? 320 : 140);
       break;
     }
@@ -1427,6 +1484,8 @@ function render() {
       el.dataset.id = m.iid;
       // a Resound minion wears two small sound arcs for as long as it is in play
       if (def.resound) { el.classList.add('resound'); el.append(h('span', 't-res', '<i></i>')); }
+      // a Vigil minion carries a small lantern: lit while it has not attacked on its owner's turn, dark once it has
+      if (def.vigil) { el.classList.add('vigil'); el.append(h('span', 't-vig', '<i></i>')); }
       return el;
     }, (el, m) => {
       const def = CARDS[m.id], atk = E.atkOf(m);
@@ -1438,12 +1497,13 @@ function render() {
       const c = el.classList;
       c.toggle('guard', m.guard); c.toggle('shell', m.shell); c.toggle('stoked', m.temp > 0);
       c.toggle('ready', ready);
+      if (def.vigil) { const turn = v.phase === 'main' && v.active === pl; c.toggle('vig-on', turn && !m.attacked); c.toggle('vig-off', turn && m.attacked); }
       c.toggle('sleep', mine && myTurn && !ready && (m.sleeping || m.attacked));
       c.toggle('legal', !!targets && targets.includes(m.iid));
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
-      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
+      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${def.vigil ? (v.phase === 'main' && v.active === pl ? (m.attacked ? ', Vigil dark' : ', Vigil lit') : ', Vigil') : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
 
@@ -1516,6 +1576,10 @@ function render() {
   const endText = v.phase === 'main' && !myTurn ? T.enemyTurn : T.endTurn;
   if (end.textContent !== endText) end.textContent = endText;
   end.classList.toggle('nudge', canAct && E.legalActions(v).length <= 1);
+  // a lantern on End Turn while one of my Vigil minions is still due to pay
+  const watchers = canAct ? E.vigilants(v, me).length : 0;
+  end.classList.toggle('vig', watchers > 0);
+  if (watchers) { end.title = T.vigEnd(watchers); end.setAttribute('aria-label', `${endText}. ${T.vigEnd(watchers)}`); } else { end.removeAttribute('title'); end.removeAttribute('aria-label'); }
   // the tip in force is kept while a card or attacker is selected, so acting on it can retire it
   if (!canAct) G.tip = null; else if (!sel && !drag) G.tip = coachTip(v);
   $('btn-cancel').hidden = !sel;
@@ -2018,6 +2082,14 @@ function minionTags(m, def) {
   if (m.sleeping) tags.push('Resting');
   return tags;
 }
+/** For a Vigil minion in play: one line saying whether its lantern is lit this turn. */
+function vigilNote(c) {
+  const m = c.obj, def = CARDS[m.id], v = G.view;
+  if (!def.vigil || !v) return '';
+  if (!(v.phase === 'main' && v.active === c.pl)) return c.pl === G.human ? '' : `<p class="vig-note">${T.vigFoe}</p>`;
+  if (c.pl !== G.human) return `<p class="vig-note">${T.vigFoe}</p>`;
+  return `<p class="vig-note ${m.attacked ? 'off' : 'on'}">${m.attacked ? T.vigOff : T.vigOn}</p>`;
+}
 const tagsHtml = (tags) => (tags.length ? `<p class="tags">${tags.map((t) => `<span>${t}</span>`).join('')}</p>` : '');
 function railIdle() {
   const box = $('rail-inspect');
@@ -2040,9 +2112,9 @@ function railShow(el) {
     const c = E.findChar(v, el.dataset.id);
     if (!c || c.kind !== 'minion') return;
     const m = c.obj, def = CARDS[m.id], stats = { atk: E.atkOf(m), hp: m.hp, maxHp: m.maxHp };
-    sig = `${m.iid}:${stats.atk}:${m.hp}:${m.maxHp}:${m.guard}:${m.shell}:${m.sleeping}`;
+    sig = `${m.iid}:${stats.atk}:${m.hp}:${m.maxHp}:${m.guard}:${m.shell}:${m.sleeping}:${m.attacked}:${v.active}`;
     card = makeCard(def, 'div', stats);
-    html = `<p class="i-type">${c.pl === G.human ? 'Your' : 'Enemy'} ${T.minion.toLowerCase()}</p>${tagsHtml(minionTags(m, def))}<ul class="gloss">${glossary(def, m)}</ul>`;
+    html = `<p class="i-type">${c.pl === G.human ? 'Your' : 'Enemy'} ${T.minion.toLowerCase()}</p>${tagsHtml(minionTags(m, def))}<ul class="gloss">${glossary(def, m)}</ul>${vigilNote(c)}`;
   } else {
     const c = v.players[G.human].hand.find((x) => x.iid === el.dataset.iid);
     if (!c) return;
@@ -2124,7 +2196,7 @@ function inspectMinion(id, why) {
   const tags = minionTags(m, def);
   const side = h('div', 'i-side', `<p class="i-type">${c.pl === G.human ? 'Your' : 'Enemy'} ${T.minion.toLowerCase()}${def.generated ? ' · ' + T.generated : ''}</p>`
     + (tags.length ? `<p class="tags">${tags.map((t) => `<span>${t}</span>`).join('')}</p>` : '')
-    + `<ul class="gloss">${glossary(def, m)}</ul>${why ? `<p class="why">${why}</p>` : ''}<div class="btn-row"><button class="btn" data-close data-focus>${T.close}</button></div>`);
+    + `<ul class="gloss">${glossary(def, m)}</ul>${vigilNote(c)}${why ? `<p class="why">${why}</p>` : ''}<div class="btn-row"><button class="btn" data-close data-focus>${T.close}</button></div>`);
   n.append(side);
   side.querySelector('[data-close]').onclick = closeSheet;
   openSheet(n, { label: def.name });

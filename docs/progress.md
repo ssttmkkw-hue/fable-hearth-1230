@@ -870,3 +870,65 @@ Source: no new Codex review was in `docs/` at the start of this round; the newes
 ### Next concrete task
 
 Round 13 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger and Quick Hands up), teach the bot to hold a conditional card or a spell when its partner is one turn away, add a challenge that chains two keywords, and give draws, heals and Last Lights the same level of effect that spells and buffs now have.
+
+---
+
+## Round 13 of 17 · No review prompt left: player feedback of 2026-12-31 (Vigil, draw, heal and Last Light effects) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` (more visual and particle effects; more decks, keywords, archetypes, synergies and combos) and the round 12 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Vigil in the engine** (`js/engine.js`): a minion's `vigil` op list runs at the end of its owner's turn if the minion did not attack that turn. The watchers are fixed when End Turn is pressed, left to right; one that is gone by its own moment does nothing. The turn a minion is played counts. A `vigil` event is emitted before its effect, and it resolves before temporary attack is cleared and before the other seat's turn starts; if it ends the duel (a draw from an empty deck), the next turn never starts. `vigilants(state, seat)` lists the minions still due to pay. It is the first keyword that pays for *not* acting, so every turn has a choice the other nine do not ask. No card ID appears in the engine.
+- **Three collectible cards** (`js/cards.js`), 63 designs plus the two generated ones:
+  - N29 Nightlamp Heron, common, 3 mana 2/4. Vigil: Gain 2 armor.
+  - K17 Banked Salamander, Kiln, 3 mana 1/4. Vigil: Gain +2 attack.
+  - T17 Stillwater Scribe, Tide, 4 mana 2/4. Vigil: Draw one.
+  Each has its own SVG scene in `js/art.js` (a heron on one leg with a lantern in its beak; a salamander coiled on coals; a hooded scribe writing beside still water).
+- **On the table** (`js/ui.js`, `css/style.css`): a Vigil minion carries a small lantern on its top edge, lit lamp-green on its owner's turn until it attacks, then dark; attacking throws a small puff from the lantern. While any of the player's watchers is still due, End Turn carries the same lantern and its label says how many will pay. At end of turn each watcher gets a swelling glow with a rising beam, particles, the keyword label and a ledger line ("Vigil: Nightlamp Heron did not attack this turn and keeps its watch."). The inspection sheet and the desktop side rail say whether the lantern is lit or dark. Lamp-green is used by no other keyword marker.
+- **Draws**: the deck chip glints and throws a few flecks toward the hand (either side); the player's card is crossed by a short glint as it settles, with a few particles of its crew.
+- **Healing**: a mint ring, particles drawn inward and small crosses that float up, more of them for a larger heal, on top of the existing droplets.
+- **Last Light**: when the light a dead minion left behind fires, rays turn once around it (gold for Kiln and commons, pale teal for Tide), a ring widens and the crew's particles scatter.
+- All of the above is decoration started and forgotten in one call; reduced motion keeps the lantern, the labels and the ledger line and drops the glow, rays, crosses, glints and particles.
+- **Challenge** (`js/puzzles.js`), thirteen in all: Keep the Lamps (survive). Three Herons that all stand still give 6 armor against 10 incoming; the trap attacks with two of them first and dies by one point. The test walks every legal opponent turn after the solution and finds no line that wins.
+- **Two sample lists**, sixteen in all: Banked Fire (Kiln vigil) and Still Water (Tide vigil). Both can be played, copied and chosen for the opponent.
+- **Deck advice** (`js/insight.js`): a `vigil` role; `vigPlan` when a list with Vigil minions has five or more Guards, `vigThin` with Guards to add when it does not, `vigAdd` for a list of eight or more Guards without the keyword (Long Watch now gets this tip). Five hand-written Vigil combos.
+- **Search and help**: "vigil" works in the collection search and the keyword filter; the help sheet lists ten keywords from the same table.
+- **Opponent** (`js/ai.js`): a Vigil minion is worth 1.0 more to either side's evaluation. The search stops before End Turn, so the evaluation credits a watcher of the moving side that has not attacked with what its Vigil will give (attack, armor, cards); once the reply has been played out the effect is already in the position and is not counted twice. The bot therefore attacks with a watcher only when the attack is worth more than the Vigil, and still takes lethal.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Kiln drafts, one list against the fourteen earlier lists: the first (Slow Forge shell with Chart Diver and Kiln Spill) won 63 to 64% at 14 and 20 games a cell; with Quick Temper for Kiln Spill 37 to 38%; with Furnace Courier for Chart Diver 56% but the advice flagged too few early minions. Shipped with Bellows Moth in that slot: 51.9% (20 games a cell).
+- Tide drafts: with Brine Librarian 52.0% (14 games a cell) but flagged for too few early minions; a Shell and Glass Buoy version 24%; Knotmouse in the slot 41.9%. Shipped with Ferry Beetle: 50.0% (20 games a cell).
+- `node tests/sim-archetypes.mjs 20` (sixteen lists, 20 games a cell, 0 failures, 88 s): overall Festival Rush 54.0, Long Watch 56.3, Quick Hands 42.3, Slow Forge 63.3, Deep Ledger 43.7, Glass Tide 50.3, Ash Exchange 48.0, Wrecklight Watch 51.3, Bellstorm 35.3, Rainwake Choir 49.0, Lantern Parade 45.0, Pennant Fleet 55.0, Anvil Chorus 43.7, Reedsong 59.0, **Banked Fire 54.3, Still Water 49.3**. Median 25.3 turns, first seat 53.3%. Twenty games a cell is noisy (roughly ±11 points a cell).
+- Extreme cells for the new lists at that sample: Banked Fire 95% against Bellstorm, 80% against Lantern Parade and 20% against Long Watch; Still Water 100% against Lantern Parade and 20% against Slow Forge and Deep Ledger.
+
+### Tests run and observed results
+
+- `npm test`: **243 passed, 0 failed** (was 229). New file `tests/vigil.test.mjs`, 14 tests: counts, timing and order of the end-of-turn effect, attacking gives it up for that turn only, the turn of arrival counts, the other seat's row does not pay, a dead watcher pays nothing, a Scribe's draw from an empty deck ends the duel before the next turn, temporary attack still expires, three bot fixtures (the evaluation credits an unspent Vigil, the bot does not throw a Salamander into a Guard, it still takes lethal), the challenge against all three levels and against every legal opponent turn, the two lists, the advice and twenty bot duels. Older files had their counts updated (63 designs, 29 commons, 17 a crew, ten keywords, sixteen lists, fourteen recipes, thirteen challenges).
+- New `tests/vigil-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers the lantern on the two watchers and not on a plain minion, the lantern and count on End Turn, the inspection note lit and dark, the lantern going dark after an attack, a watcher played this turn being counted, the two glows, two keyword labels, 2 armor and two ledger lines at end of turn, the Last Light rays in the Tide colour, the mint ring and crosses on a heal, cleanup, the same again with reduced motion (no glow, rays, crosses or particles), the two recipes, art and bold keyword, the advice and Combos, search and filter, the full card, and Keep the Lamps failed by the trap and solved by the solution through the page.
+- Regressions at 390×844, **0 problems**: `resound-browser`, `flotilla-browser`, `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `table-browser`, `presentation-browser`; `browser` (a full match per starter) at 1440×900. `recipe-duel-browser` played full duels through the page with Banked Fire and Still Water: every one reached the result sheet.
+- First-run failures and what they were:
+  - `decks-browser`: two stale expectations in the test (16 cards of the other crew, now 17). Updated, passed.
+  - `juice-browser` ("a rematch starts with no particles") and `lifecycle-browser` ("effects left on the table"): both looked at the effects layer the instant the player's turn began, and the draw that opens a turn now throws particles for about 0.4 s. This is a behaviour change from this round, not a stale number. Both tests now wait 0.9 s and then require the layer to be empty; both passed. The particles do remove themselves, but the tests no longer prove the layer is empty at the first instant of a turn.
+  - `browser` at 1440×900: a 30 s page-load timeout while eight other browser jobs shared the one local server. Run alone it passed twice with 0 problems.
+- Looked at by eye at 390×844: the row with two lit lanterns, one dark one and the lantern on End Turn; contact sheets of frames taken during the end of turn (glow, beam, "Vigil" label, +2 armor, +2 attack) and during a Last Light heal (rays, ring, crosses on the keeper); the Stillwater Scribe sheet.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- The two Vigil lists are near 50% overall but have lopsided cells (see above); Lantern Parade loses to both. Not tuned further.
+- A Vigil minion pays on the turn it is played. That keeps the rule to one sentence, and it makes each of the three cards good on arrival (the Scribe is a 4-mana 2/4 that draws at once). Judged only by bot results.
+- The bot weighs attack against Vigil one turn at a time; it does not plan several turns of banking, and it still does not hold Flotilla, Slipstream, Salvage or Resound cards for a better turn.
+- The dark lantern on a minion that has attacked is small and low in contrast on a 320 px wide row. On the opponent's minions the lantern is lit or dark only during the opponent's turn and neutral otherwise.
+- The End Turn lantern is a reminder, not a warning: nothing asks for confirmation when an attack gives up a Vigil.
+- The two-keyword challenge named in the round 12 handoff was not built. Keep the Lamps uses Vigil alone.
+- Carried over, not addressed: Slow Forge is the strongest list (63%) and Bellstorm the weakest (35%); Deep Ledger, Quick Hands and Anvil Chorus sit near 43%; Squall Skiff is weak without its bonus; three-card lines are not described in Combos; first-game tips do not mention the conditional keywords.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/vigil-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows eight recipes; a seventh argument picks one by part of its ID (`banked`, `still`).
+
+### Next concrete task
+
+Round 14 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger, Quick Hands and Anvil Chorus up), add a challenge that chains two keywords, teach the bot to hold a conditional card when its partner is one turn away, and give Shell breaks and fatigue the level of effect that draws, heals and Last Lights now have.

@@ -46,6 +46,8 @@ const common = [
   minion('N27', 'Pennant Runner', 2, 2, 1, 'Flotilla: Draw one.', { flotilla: [DRAW(1)] }),
   // Round 12: Resound. `resound` ops run each time the minion's owner plays a spell while it is in play.
   minion('N28', 'Tuning Crab', 2, 1, 3, 'Resound: Gain +1/+1.', { resound: [{ op: 'buff', who: 'self', atk: 1, hp: 1 }] }),
+  // Round 13: Vigil. `vigil` ops run at the end of the owner's turn if the minion did not attack that turn.
+  minion('N29', 'Nightlamp Heron', 3, 2, 4, 'Vigil: Gain 2 armor.', { vigil: [{ op: 'armor', n: 2 }] }),
 ];
 
 const kiln = [
@@ -65,6 +67,7 @@ const kiln = [
   minion('K14', 'Furnace Soloist', 3, 3, 3, 'Slipstream: Deal 2 damage to the enemy hero.', { slipstream: [D(2, 'enemyHero')] }),
   minion('K15', 'Slag Drummer', 4, 4, 3, 'Flotilla: Deal 1 damage to all enemy minions.', { flotilla: [D(1, 'allEnemyMinions')] }),
   minion('K16', 'Anvil Chorister', 3, 2, 4, 'Resound: Deal 1 damage to the enemy hero.', { resound: [D(1, 'enemyHero')] }),
+  minion('K17', 'Banked Salamander', 3, 1, 4, 'Vigil: Gain +2 attack.', { vigil: [{ op: 'buff', who: 'self', atk: 2, hp: 0 }] }),
 ];
 
 const tide = [
@@ -84,6 +87,7 @@ const tide = [
   minion('T14', 'Rainwake Conductor', 4, 3, 4, 'Slipstream: Give your other minions +1/+1.', { slipstream: [{ op: 'buff', who: 'otherFriendly', atk: 1, hp: 1 }] }),
   minion('T15', 'Tidewall Cantor', 4, 3, 4, 'Flotilla: Give your other minions Shell.', { flotilla: [{ op: 'grant', who: 'otherFriendly', kw: ['shell'] }] }),
   minion('T16', 'Reed Piper', 3, 2, 4, 'Resound: Summon a Wickling.', { resound: [SUMMON(1)] }),
+  minion('T17', 'Stillwater Scribe', 4, 2, 4, 'Vigil: Draw one.', { vigil: [DRAW(1)] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -201,6 +205,17 @@ export const RECIPES = Object.freeze({
     blurb: 'Reed Piper adds a Wickling for every spell and Tuning Crab grows with each one. Protect them behind Tidal Locksmith, feed them Chalk, Rain Ledger and Sluice Gate, and let Highwind Muster lift the whole row. Few spells: spend each one while a Resound minion is watching.',
     cards: twice('T16 N28 T03 T07 N06 N16 T09 T10 N04 T05 T08 N22'),
   },
+  // Round 13: the two Vigil lists. Measured 52% and 50% against the fourteen earlier lists (docs/progress.md, round 13).
+  'recipe-iva-banked': {
+    id: 'recipe-iva-banked', keeper: 'iva', name: 'Banked Fire', style: 'Kiln vigil',
+    blurb: 'Banked Salamander gains +2 attack and Nightlamp Heron 2 armor at the end of every turn they do not attack. Keep them behind Knotmouse, Anchor Pup and Mooring Ox, clear the row with Kiln Spill and the Needle, then swing the grown Salamanders. Attack too early and the fire never builds.',
+    cards: twice('K17 N29 N01 N10 N15 K04 N08 K09 K11 K12 K03 K08'),
+  },
+  'recipe-oru-still': {
+    id: 'recipe-oru-still', keeper: 'oru', name: 'Still Water', style: 'Tide vigil',
+    blurb: 'Stillwater Scribe draws and Nightlamp Heron adds 2 armor at the end of every turn they stand still. Put Tidal Locksmith, Anchor Pup and Mooring Ox in front, answer with Sluice Gate and the Writ, and let the Whale and Cathedral Ray close. The watchers do nothing if they are the ones who must fight.',
+    cards: twice('T17 N29 T03 N10 N15 T05 T08 T10 N08 N05 N21 T11'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -213,5 +228,6 @@ export const KEYWORDS = Object.freeze({
   salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
   slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
   resound: { name: 'Resound', text: 'Happens each time you play a spell while this minion is in play. Minion first, then your spells.' },
+  vigil: { name: 'Vigil', text: 'Happens at the end of your turn if this minion did not attack this turn. That includes the turn it is played. Attack, or keep the watch.' },
   flotilla: { name: 'Flotilla', text: 'A bonus you get if you already have three or more minions in play. Build the row first, then this card.' },
 });

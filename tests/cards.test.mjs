@@ -46,6 +46,9 @@ const TABLE = {
   // round 12: the three Resound cards
   N28: ['Tuning Crab', 2, '1/3', 'Resound: Gain +1/+1.'], K16: ['Anvil Chorister', 3, '2/4', 'Resound: Deal 1 damage to the enemy hero.'],
   T16: ['Reed Piper', 3, '2/4', 'Resound: Summon a Wickling.'],
+  // round 13: the three Vigil cards
+  N29: ['Nightlamp Heron', 3, '2/4', 'Vigil: Gain 2 armor.'], K17: ['Banked Salamander', 3, '1/4', 'Vigil: Gain +2 attack.'],
+  T17: ['Stillwater Scribe', 4, '2/4', 'Vigil: Draw one.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -341,6 +344,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 62);
+  eq(seen.size, 65);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

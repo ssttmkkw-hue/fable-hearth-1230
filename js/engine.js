@@ -78,6 +78,9 @@ export const flotillaReady = (s, pl) => s.active === pl && s.phase === 'main' &&
 /** Resound: the minions of this seat that answer each spell it plays. */
 export const resounders = (s, pl) => s.players[pl].board.filter((m) => CARDS[m.id].resound);
 
+/** Vigil: the minions of this seat that have not attacked this turn and so will keep their watch when it ends. */
+export const vigilants = (s, pl) => (s.active === pl && s.phase === 'main' ? s.players[pl].board.filter((m) => CARDS[m.id].vigil && !m.attacked) : []);
+
 export function findChar(s, id) {
   for (let pl = 0; pl < 2; pl++) {
     const p = s.players[pl];
@@ -441,6 +444,15 @@ function resolve(s, a) {
     }
     case 'end': {
       emit(s, { t: 'endTurn', pl });
+      // Vigil: each minion of the seat ending its turn that did not attack keeps its watch, left to right.
+      // The watchers are fixed as the turn ends; one that is gone by its own moment does nothing.
+      for (const iid of p.board.filter((m) => CARDS[m.id].vigil && !m.attacked).map((m) => m.iid)) {
+        const m = p.board.find((x) => x.iid === iid);
+        if (!m) continue;
+        emit(s, { t: 'vigil', pl, card: m.id, src: iid });
+        runOps(s, CARDS[m.id].vigil, { pl, src: iid, card: m.id, fx: 'vigil' });
+        if (s.phase === 'over') return;
+      }
       for (const q of s.players) for (const m of q.board) m.temp = 0;
       p.bonus = 0;
       s.active = other(pl);

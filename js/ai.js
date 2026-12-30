@@ -82,6 +82,20 @@ function minionValue(m) {
   if (def.lastLight) v += 0.8;
   // a Resound minion keeps paying for as long as it stays in play
   if (def.resound) v += 1.2;
+  // a Vigil minion pays again every turn it is left standing
+  if (def.vigil) v += 1.0;
+  return v;
+}
+/** What a Vigil minion that has not attacked will add when this turn ends: the search stops before End Turn, so it is credited here. */
+function vigilWorth(def, w) {
+  let v = 0;
+  for (const op of def.vigil) {
+    if (op.op === 'buff') v += op.atk * 1.1 + op.hp * 0.9;
+    else if (op.op === 'armor') v += op.n * w.life;
+    else if (op.op === 'draw') v += op.n * 1.15 * w.card;
+    else if (op.op === 'damage' && op.who === 'enemyHero') v += op.n * w.face;
+    else v += 0.8;
+  }
   return v;
 }
 const cardValue = (id) => (id === 'BELL' ? 0.3 : 0.6 + CARDS[id].cost * 0.22);
@@ -126,6 +140,8 @@ export function evaluate(s, me, root, replied = false) {
   // Fatigue that would finish me next turn is as good as lethal on board.
   if (!p.deck.length && p.fatigue + 1 >= myLife) v -= 25;
   for (const m of p.board) v += minionValue(m) * w.board;
+  // my turn is not over yet: a watcher that has not attacked still has its Vigil to come
+  if (!replied && s.active === me) for (const m of p.board) if (!m.attacked && CARDS[m.id].vigil) v += vigilWorth(CARDS[m.id], w);
   for (const m of o.board) v -= minionValue(m) * w.foeBoard;
   let fresh = 0;
   for (const c of p.hand) {

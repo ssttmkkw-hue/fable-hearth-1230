@@ -137,6 +137,17 @@ export const PUZZLES = Object.freeze([
     solution: [{ play: 'K16' }, { play: 'K02', target: 'f0' }, { play: 'N03' }, { attack: 'f0', target: 'eh' }],
     trap: [{ play: 'K02', target: 'f0' }, { play: 'N03' }, { play: 'K16' }, { attack: 'f0', target: 'eh' }],
   },
+  // Round 13: Vigil. The reflex to attack with everything is the trap; the lanterns pay only if they stand still.
+  {
+    id: 'keep-the-lamps', title: 'Keep the Lamps', level: 2, goal: 'survive',
+    brief: 'Survive Oru\'s next turn. You have 5 health and his row hits for 10.',
+    hint: 'A Vigil minion pays at the end of your turn only if it did not attack, and that includes one played this turn. Count the armor three Herons give against the 10 that is coming.',
+    keepers: ['iva', 'oru'], mana: 3,
+    me: { hero: { hp: 5 }, hand: ['N29'], board: ['N29', 'N29'] },
+    foe: { maxMana: 1, board: ['N21', 'N15', 'N10'] },
+    solution: [{ play: 'N29' }],
+    trap: [{ attack: 'f0', target: 'e2' }, { attack: 'f1', target: 'e2' }, { play: 'N29' }],
+  },
 ]);
 export const PUZZLE_IDS = Object.freeze(PUZZLES.map((p) => p.id));
 export const puzzleById = (id) => PUZZLES.find((p) => p.id === id) || null;

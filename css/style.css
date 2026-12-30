@@ -1054,3 +1054,43 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .sweep.gold b { background: linear-gradient(90deg, transparent, #ffe9a833 30%, #ffe27acc 78%, #fffbe6 92%, transparent); border-radius: 0 60% 60% 0 / 0 50% 50% 0; }
 .sweep.ember b { background: linear-gradient(90deg, transparent, #ff7a2e33 30%, #ff9a4acc 78%, #ffe0a8 92%, transparent); border-radius: 0 60% 60% 0 / 0 50% 50% 0; }
 @media (prefers-reduced-motion: reduce) { .card.res-live .c-res, .token.ringing { animation: none; } }
+
+/* ---------- Round 13: Vigil, draw glints, healing crosses, Last Light rays ---------- */
+/* On a Vigil minion: a small lantern on the top edge. Lit lamp-green while it has not attacked on its owner's turn, dark once it has. */
+.t-vig { position: absolute; left: 50%; top: -11%; width: 22%; height: 30%; translate: -50% 0; pointer-events: none; z-index: 3; filter: drop-shadow(0 1px 2px #000c); }
+.t-vig::before { content: ""; position: absolute; left: 22%; right: 22%; top: 0; height: 18%; border-radius: 40% 40% 0 0; background: #4d5a2a; border: 1px solid #1c2410; }
+.t-vig i { position: absolute; left: 6%; right: 6%; top: 16%; bottom: 8%; border-radius: 28% 28% 36% 36%; border: 1.5px solid #2c3a14; background: radial-gradient(circle at 50% 62%, #c9d6a0 0 22%, #6d7a48 60%); }
+.t-vig::after { content: ""; position: absolute; left: 10%; right: 10%; bottom: 0; height: 9%; border-radius: 2px; background: #2c3a14; }
+.token.vig-on .t-vig i { background: radial-gradient(circle at 50% 62%, #ffffff 0 20%, #e9ff9a 42%, #9be564 80%); box-shadow: 0 0 8px 2px #c8ff6a; animation: vig-breathe 1.8s ease-in-out infinite; }
+.token.vig-off .t-vig i { background: #2a2f3c; border-color: #11141c; box-shadow: none; }
+.token.vig-off .t-vig { opacity: .75; }
+@keyframes vig-breathe { 50% { box-shadow: 0 0 13px 4px #c8ff6a; } }
+.token.watching { animation: vig-watch .56s ease-out; }
+.token.watching .t-frame { box-shadow: 0 0 0 3px #e9ff9a, 0 0 20px #9be564; }
+@keyframes vig-watch { 0% { transform: scale(1); } 35% { transform: scale(1.07) translateY(-2px); } 100% { transform: scale(1); } }
+.vig-lamp { position: fixed; width: var(--w, 70px); height: var(--w, 70px); margin: calc(var(--w, 70px) * -.5) 0 0 calc(var(--w, 70px) * -.5); pointer-events: none; z-index: 6; }
+.vig-lamp b:first-child { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #ffffffcc 0 12%, #e9ff9a99 30%, #9be56433 58%, transparent 70%); animation: vig-halo var(--ms, 560ms) ease-out both; }
+.vig-lamp b:last-child { position: absolute; left: 38%; right: 38%; bottom: 50%; height: 170%; border-radius: 50% 50% 0 0 / 12% 12% 0 0; background: linear-gradient(to top, #e9ff9acc, #9be56455 55%, transparent); transform-origin: 50% 100%; animation: vig-beam var(--ms, 560ms) ease-out both; }
+@keyframes vig-halo { 0% { transform: scale(.3); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes vig-beam { 0% { transform: scaleY(0); opacity: 0; } 35% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1.15) scaleX(.4); opacity: 0; } }
+.pop.kw-vigil { background: linear-gradient(100deg, #fbfff0, #e9ff9a 55%, #9be564); border-color: #2c4a12; }
+.vig-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px solid #9be56488; color: #f1ffd6; background: #3c5a1a44; }
+.vig-note.on { border-color: #c8ff6a; background: #3c5a1a77; font-weight: 600; }
+.vig-note.on::before { content: "\2713  "; color: #e9ff9a; }
+.vig-note.off { border-style: dashed; color: #c9cdf2; background: #0004; }
+/* End Turn carries the same lantern while a watcher of mine is still due to pay. */
+.btn.end.vig { position: relative; }
+.btn.end.vig::before { content: ""; position: absolute; top: -5px; right: -5px; width: 13px; height: 16px; border-radius: 30% 30% 40% 40%; border: 1.5px solid #2c3a14; background: radial-gradient(circle at 50% 60%, #fff 0 20%, #e9ff9a 45%, #9be564 80%); box-shadow: 0 0 9px 2px #c8ff6a; pointer-events: none; animation: vig-breathe 1.8s ease-in-out infinite; }
+/* Draws: the deck chip glints and the card that arrives is lit for a moment. */
+.chip.drawn, #my-deck.drawn, #opp-deck.drawn { animation: deck-glint .36s ease-out; }
+@keyframes deck-glint { 0% { box-shadow: 0 0 0 0 #fff3cf; } 40% { box-shadow: 0 0 0 4px #fff3cfaa, 0 0 16px #ffd98a; } 100% { box-shadow: 0 0 0 9px #fff3cf00; } }
+.card.in-hand.arrived::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(115deg, transparent 30%, #ffffffaa 48%, transparent 62%); background-size: 260% 100%; animation: card-glint .42s ease-out both; }
+@keyframes card-glint { 0% { background-position: 120% 0; opacity: 0; } 30% { opacity: 1; } 100% { background-position: -40% 0; opacity: 0; } }
+/* Healing: a mint ring and small crosses that float up. */
+.ring.mendring { border: 3px solid #c9ffd9; box-shadow: 0 0 12px #8dffb0, inset 0 0 8px #8dffb088; --to: 4.6; }
+.heal-plus { position: fixed; width: 13px; height: 13px; pointer-events: none; z-index: 6; background: linear-gradient(#eafff0, #8dffb0); clip-path: polygon(36% 0, 64% 0, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0 64%, 0 36%, 36% 36%); filter: drop-shadow(0 0 4px #8dffb0); }
+/* Last Light: rays turn once around the light that stayed behind. */
+.ll-rays { position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; pointer-events: none; z-index: 5; background: repeating-conic-gradient(from 0deg, #ffe2a0cc 0 7deg, transparent 7deg 30deg); -webkit-mask: radial-gradient(circle, transparent 0 18%, #000 24% 52%, transparent 70%); mask: radial-gradient(circle, transparent 0 18%, #000 24% 52%, transparent 70%); animation: ll-rays .62s ease-out both; }
+.ll-rays.crew-tide { background: repeating-conic-gradient(from 0deg, #b8fff4cc 0 7deg, transparent 7deg 30deg); }
+@keyframes ll-rays { 0% { transform: rotate(0) scale(.3); opacity: 0; } 30% { opacity: 1; } 100% { transform: rotate(70deg) scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .token.vig-on .t-vig i, .token.watching, .btn.end.vig::before, .chip.drawn, .card.in-hand.arrived::after { animation: none; } .card.in-hand.arrived::after { display: none; } }

@@ -76,7 +76,9 @@ try {
   notes.lostWaitRecoveryMs = Math.round(performance.now() - at);
   check(await get(() => window.__wh.recoveries) === rec0 + 1, 'lost wait: expected exactly one recovery');
   check(await turn() === t0 + 2, `lost wait: turn ${await turn()} after ${t0}`);
-  check(await get(() => document.querySelectorAll('#fx > *').length) === 0, 'lost wait: effects left on the table');
+  // round 13: the draw that opens my turn throws a short glint; let it finish, then the layer must be empty
+  await wait(900);
+  check(await get(() => document.querySelectorAll('#fx > *').length) === 0, 'lost wait: effects left on the table: ' + await get(() => [...document.querySelectorAll('#fx > *')].map((n) => n.className).join(',')));
 
   // 2. Every animation call throws: the rules carry on and the turn still comes back.
   await newMatch('speed=1&seed=7'); // fresh matches between groups: passing every turn soon loses the one in progress
