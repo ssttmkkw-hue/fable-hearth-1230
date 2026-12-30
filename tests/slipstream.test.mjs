@@ -17,15 +17,15 @@ const cardIn = (s, pl, id) => s.players[pl].hand.find((c) => c.id === id).iid;
 const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.active, id), ...extra });
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 
-test('slipstream: three declarative cards in a catalog of 66 designs, eleven keywords, twenty lists', () => {
-  eq(COLLECTIBLE.length, 66);
-  eq(Object.keys(KEYWORDS).length, 11);
+test('slipstream: three declarative cards in a catalog of 69 designs, twelve keywords, twenty-two lists', () => {
+  eq(COLLECTIBLE.length, 69);
+  eq(Object.keys(KEYWORDS).length, 12);
   assert.match(KEYWORDS.slipstream.text, /spell earlier this turn/);
   for (const id of ['N26', 'K14', 'T14']) assert.ok(Array.isArray(CARDS[id].slipstream) && CARDS[id].slipstream.length, id);
   eq(CARDS.N26.crew, 'common'); eq(CARDS.K14.crew, 'kiln'); eq(CARDS.T14.crew, 'tide');
   assert.deepEqual(D.keywordsOf(CARDS.N26), ['slipstream']);
   assert.ok(!CARDS.N26.kw.includes('shell'), 'the Skiff has no Shell of its own');
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 20);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 22);
 });
 
 // ---------- rules ----------

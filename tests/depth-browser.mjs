@@ -163,7 +163,7 @@ await tap('.mu-skill[data-skill="expert"]');
 check(await page.$eval('.mu-skill[data-skill="expert"]', (b) => b.getAttribute('aria-checked')) === 'true' && (await text('#mu-skill-note')).includes('no peeking'), 'choosing expert updates the note');
 check((await settings()).level === 'expert', 'the level is stored');
 await shot('matchup');
-check(await count('.mu-opp') === 21, 'opponents: automatic, two starters, eighteen recipes');
+check(await count('.mu-opp') === 23, 'opponents: automatic, two starters, twenty recipes');
 await get(() => document.querySelector('.mu-opp[data-opp="recipe-oru-value"]').scrollIntoView({ block: 'center' }));
 await tap('.mu-opp[data-opp="recipe-oru-value"]');
 await tap('[data-a="start"]');
@@ -213,7 +213,7 @@ await page.goto(base, { waitUntil: 'load' });
 await get(() => { try { localStorage.clear(); } catch {} });
 await page.reload({ waitUntil: 'load' });
 await tap('#btn-decks');
-check(await count('.shelf-card') === 2 && await count('.recipe-card') === 18, 'shelf: two starters and eighteen recipes');
+check(await count('.shelf-card') === 2 && await count('.recipe-card') === 20, 'shelf: two starters and twenty recipes');
 check((await text('#recipes-title')) === 'Recipes', 'recipes have a heading');
 check(await count('.recipe-card [data-a="del"]') === 0 && await count('.recipe-card [data-a="rename"]') === 0, 'recipes cannot be deleted or renamed');
 check(await get(() => [...document.querySelectorAll('.shelf-card, .recipe-card')].every((c) => c.querySelector('.badge.style'))), 'every list is labelled with its plan');
@@ -235,7 +235,7 @@ check(await count('.adv-roles li') >= 6 && await count('.adv-notes li') >= 1, 'a
 check(await inView('#ed-advice-sum'), 'advice header is in view');
 await shot('advice');
 // strip the removal: a warning appears and names cards
-for (const id of ['K04', 'N08', 'K09', 'K12']) for (let i = 0; i < 2; i++) await get((id) => document.querySelector(`#ed-rows [data-sub="${id}"]`).click(), id);
+for (const id of ['K04', 'N08', 'K09', 'K12', 'K19']) for (let i = 0; i < 2; i++) await get((id) => document.querySelector(`#ed-rows [data-sub="${id}"]`).click(), id);
 check(await count('.adv-notes li.warn') >= 1 && (await text('.adv-notes')).includes('removes an enemy minion'), 'removing every answer raises a warning: ' + await text('.adv-notes'));
 check(await count('.adv-try button') >= 1, 'the warning suggests cards');
 const sug = await page.$eval('.adv-try button', (b) => b.textContent);

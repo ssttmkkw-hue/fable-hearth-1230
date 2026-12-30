@@ -1048,3 +1048,60 @@ Source: no new Codex review was in `docs/` at the start of this round; the newes
 ### Next concrete task
 
 Round 16 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: a twelfth keyword with its cards, art, two lists and a challenge (rounds 9 to 14 are the pattern), a bot that holds a conditional card when its partner is one turn away, and one card each for Quick Hands and Deep Ledger. Round 17 is the last: leave it for a full-size regression at all five viewports, the README and a final balance table rather than new mechanics.
+
+## Round 16 of 17 · No review prompt left: player feedback of 2026-12-31 (Sortie, combat strokes, Out and Back) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` and the round 15 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Sortie, the twelfth keyword** (`js/engine.js`): a Sortie minion pays each time it attacks and is still in play once the whole attack has settled (deaths, Last Lights and Grit first). A keeper never hits back, so attacking the keeper always pays; a Shell on the way out counts as coming back; an attack that ends the game pays nothing. It is the first keyword set off by attacking and the opposite of Vigil. The event carries the target so the effect can follow the line of the attack.
+- **Three cards with their own art** (`js/cards.js`, `js/art.js`), 69 collectible in all: Boarding Marten (common, 3 mana 2/4, Sortie: Draw one), Slagline Raider (Kiln, 4 mana 3/4, Sortie: Deal 1 damage to all enemy minions), Shoal Lancer (Tide, 3 mana 3/3, Sortie: Gain Shell). The Marten was 2/3 in the first draft; lists holding it measured 37 to 40%, so it went to 2/4 before anything shipped.
+- **Two lists**, twenty-two in all:
+  - Boarding Party (Kiln sortie): `K19 N31 N04 K04 N08 K06 N02 K09 K03 K12 N01 K11`.
+  - Shoal Lancers (Tide sortie): `T19 N31 T04 N04 T09 T07 T03 N10 T08 T11 T10 N05`.
+  Both can be played, copied and chosen for the opponent.
+- **Quick Hands, one card**: Quick Temper → Slagline Raider (41.3% in the round 15 matrix, the weakest list then).
+- **On the table** (`js/ui.js`, `css/style.css`): a Sortie minion flies a blue pennant with two white chevrons. When it pays, the token swells with a blue rim, a ring opens and three chevrons fly out along the line of the attack, with the keyword label and a ledger line. While a Sortie minion is being aimed its pennant pulses, every enemy minion whose blow back it would survive wears a blue "Sortie" tag (a Grit tag on the same minion wins), and the status line adds "blue tag: Sortie pays" (or "Sortie pays" when only the keeper can be attacked). The inspect sheet has a Sortie note.
+- **Every attack** now leaves a blade stroke on each character it hurt, in the attacker's crew colour and crossed by a second stroke for 4 damage or more, and the charge leaves a short wake of crew motes. Reduced motion drops the strokes, wake, chevrons and ring and keeps the tag, label and ledger line.
+- **Deck advice and Combos** (`js/insight.js`, `js/strings.js`): a Sortie role, the notes `sortPlan`, `sortThin` and `sortAdd` (the plan counts Shell grants, health buffs, heals and cheap damage spells as what brings the minion back), and seven listed two-card plays. Collection search and the keyword filter know "sortie"; How to play lists the keyword.
+- **Opponent** (`js/ai.js`): a Sortie minion in play is valued 0.9 higher. The search already sees the payment because it plays the attack through the engine.
+- **Challenge** (`js/puzzles.js`), sixteen in all: Out and Back (win, level 2). Oru has 5 health behind Anchor Pup and Knotmouse; the Raider must attack the Pup so that its sweep kills the Pup and leaves the Mouse for Hot Rivet. Killing the Mouse with the Raider, the natural move, is 2 damage short.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Candidates, one list against the twenty others, 20 games a cell (about ±5 points):
+  - Kiln, Marten at 2/3: with Quick Temper, Anchor Pup and Mooring Ox 30.0; with Finch and Barge 48.8. Marten at 2/4: 57.8; Skater for Finch 58.3; Beetle for Comet 49.8; **Knotmouse for Anchor Pup 50.8 (shipped)**.
+  - Tide, Marten at 2/3: with Mending Mist and Rain Ledger 21.3; with Cathedral Ray and Pearl Diver's Rig 51.3. Marten at 2/4: 57.5; Ledger for the Rig 46.5; Ledger for the Ray 39.8; **Ferry Beetle for the Rig 56.5 (shipped: the Rig version had too few early minions for the deck advice)**.
+  - Quick Hands: unchanged 45.3 on these seeds; Marten for the Drake 40.0; **Raider for Quick Temper 56.0 (shipped)**. Deep Ledger: unchanged 50.5 on these seeds; Marten for Dew Collector 37.0; Lancer for Parcel Gull 55.3 (not taken, see the matrix below).
+- `node tests/sim-archetypes.mjs 20` (twenty-two lists, 20 games a cell, 0 failures, run beside other jobs): Festival Rush 51.0, Long Watch 53.3, **Quick Hands 55.2** (was 41.3), Slow Forge 50.7, Deep Ledger 40.7, Glass Tide 47.1, Ash Exchange 48.8, Wrecklight Watch 47.9, Bellstorm 44.5, Rainwake Choir 43.3, Lantern Parade 53.6, Pennant Fleet 49.8, Anvil Chorus 49.3, Reedsong 57.6, Banked Fire 48.3, Still Water 47.9, Clinker Line 55.2, Saltback Wall 54.5, Struck Bell 51.9, Moored Fleet 46.2, **Boarding Party 48.3, Shoal Lancers 54.8**. The spread is 40.7 to 57.6 (round 15: 41.3 to 57.1). Median 25.8 turns, first seat 53.3%, 8.1% of games end by fatigue.
+- Single cells are still lopsided at this sample: Shoal Lancers 90% against Deep Ledger and 30% against Quick Hands; Boarding Party 35% against Anvil Chorus, Reedsong and Clinker Line; Quick Hands 10% against Lantern Parade and 85% against Slow Forge, Glass Tide and Still Water.
+- Plays in that matrix: Boarding Marten 1311, Slagline Raider 1086, Shoal Lancer 734.
+
+### Tests run and observed results
+
+- `npm test`: **272 passed, 0 failed** (was 261). New file `tests/sortie.test.mjs`, 11 tests: the catalog counts; a keeper attack pays after the damage; a dead attacker pays nothing and a survivor pays after the deaths; the sweep can kill; the Lancer regains its Shell attack after attack; a Shell on the way out; no payment after a winning blow and Grit before Sortie; the two lists (valid, `sortPlan`, no warnings, a Sortie combo, blurbs name only cards held) and the `sortThin` tip; the bot attacks with a Marten; twenty bot duels; Out and Back against every line of the turn (every win starts the Raider on the Pup).
+- New `tests/sortie-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers the pennant on the two Sortie minions and not on a Beetle, the inspect note, the blue tag on the two minions the Raider would come back from and not on the Roc, the status line, the lit pennant, cancelling; the attack itself (sweep on both survivors, one label, the ledger line, three chevrons and a ring, a stroke on each fighter, the wake); a keeper attack that draws; a plain minion that pays nothing; an empty effects layer afterwards; the Lancer back with its Shell; all of it with reduced motion (no chevrons, strokes or particles); twenty recipes with the two new ones, the editor, art, deck advice, Combos, the keyword filter, search and the full card; Out and Back failed by the trap and solved by the solution through the page, and stored.
+- Regressions at 390×844, **0 problems**: `finish-browser`, `grit-browser`, `vigil-browser`, `resound-browser`, `flotilla-browser`, `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `table-browser`, `presentation-browser`; `browser` at 1440×900; `recipe-duel-browser` played full duels through the page with Boarding Party and Shoal Lancers.
+- Not first-run passes: `finish-browser` and `depth-browser` died with "frame got detached" and `grit-browser` and `juice-browser` hit a 60 s wait while two regression streams and the matrix ran together (load average 19 to 26). Run one at a time afterwards, `finish-browser`, `grit-browser` and `juice-browser` passed unchanged. `depth-browser` then showed three stale expectations (two counts, and its "strip the removal" step now has to take the Raider out of Quick Hands too); with those updated it passed.
+- Stale expectations updated before the run, not failures of the build: card, keyword, list, recipe and challenge counts in the unit and browser suites, the catalog table, the Quick Hands list in `salvage.test`, the help keyword count in `feel-browser`, the recipe list in `recipe-duel-browser`.
+- Looked at by eye: a contact sheet of twelve frames during a Raider attack (stroke on both fighters, death, chevron, label, the two −1 of the sweep); the aimed Raider with tags and status line at 390×844, 320×568 and 844×390; the three cards, the inspect note, the search result, the challenge and the recipe shelf at 390×844.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- Deep Ledger (40.7%), Rainwake Choir (43.3%) and Bellstorm (44.5%) are the weakest lists and were not changed; Reedsong (57.6%) is the strongest.
+- The blue tag only weighs the target's attack against the Sortie minion's health or Shell. It does not foresee a Last Light or a Grit on the other side that would kill the attacker afterwards.
+- The bot was not changed beyond the value of a Sortie minion: it still does not hold Flotilla, Slipstream, Salvage or Resound cards for a better turn (carried over from rounds 11 to 15).
+- The deck advice counts the Raider's sweep as an answer to enemy minions, as it does for Slag Drummer, although it needs a survived attack first.
+- A card whose text grants Shell without having it (Shoal Lancer, Squall Skiff) explains its own keyword on the full card but not Shell.
+- The blade strokes were counted by the test at every size but seen in frames only at 390×844.
+- Carried over: the Grit tag covers enemy minions only; the death halves are skipped for four or more deaths; first-game tips do not mention the conditional keywords; the Combos panel describes two-card plays only.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/sortie-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows fourteen recipes (`boarding`, `shoal`).
+
+### Next concrete task
+
+Round 17 is the last. Follow a new Codex review if one is in `docs/`. Otherwise: no new mechanics; run every browser suite at all five viewports one stream at a time, a final balance table at 100 games a cell, one-card changes for Deep Ledger, Rainwake Choir and Bellstorm if the table still shows them under 45%, the README brought up to date, and a closing summary of what was never done (play-testing by a person, a real phone, a screen-reader pass, a bot that holds cards for a combination).

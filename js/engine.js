@@ -531,6 +531,11 @@ function resolve(s, a) {
       const hits = [hit(s, a.target, out), hit(s, a.source, back)].filter(Boolean);
       if (hits.length) emit(s, { t: 'damage', hits, pl, combat: true });
       settle(s);
+      // Sortie: the attacker pays once the whole attack has settled (deaths, Last Lights, Grit), if it is still in play.
+      if (s.phase !== 'over' && CARDS[m.id].sortie && p.board.some((x) => x.iid === a.source)) {
+        emit(s, { t: 'sortie', pl, card: m.id, src: a.source, target: a.target });
+        runOps(s, CARDS[m.id].sortie, { pl, src: a.source, card: m.id, fx: 'sortie' });
+      }
       return;
     }
     case 'power': {

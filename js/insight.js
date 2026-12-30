@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || []), ...(def.vigil || []), ...(def.grit || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || []), ...(def.vigil || []), ...(def.grit || []), ...(def.sortie || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -20,6 +20,7 @@ export function rolesOf(def) {
   if (def.resound) r.add('resound');
   if (def.vigil) r.add('vigil');
   if (def.grit) r.add('grit');
+  if (def.sortie) r.add('sortie');
   // a spell cheap enough to play before a Slipstream card in the same turn
   if (def.type === 'spell' && def.cost <= 2) r.add('cheapSpell');
   // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
@@ -35,7 +36,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound', 'vigil', 'grit']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound', 'vigil', 'grit', 'sortie']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -146,6 +147,14 @@ export function analyze(deck, size = 24) {
     if (tending * k < 2) note('tip', 'gritThin', { n: tending, names: names(grits), cards: want(crew === 'tide' ? ['T02', 'N04', 'T09'] : ['K08', 'N04']) });
     else note('good', 'gritPlan', { names: names(grits), tends: names(tends), spill: tends.includes('K08') });
   } else if (tending * k >= 4) note('tip', 'gritAdd', { cards: want(['N30', crew === 'kiln' ? 'K18' : 'T18']) });
+  // --- Sortie: pays each time the minion attacks and comes back, so it wants a Shell, more health or a cleared path ---
+  const sorts = mine.filter((id) => CARDS[id].sortie);
+  const escorts = mine.filter((id) => !CARDS[id].sortie && (CARDS[id].spell || CARDS[id].arrival || []).some((o) => o.who === 'target' && ((o.op === 'grant' && o.kw.includes('shell')) || (o.op === 'buff' && o.hp > 0) || o.op === 'heal' || (o.op === 'damage' && CARDS[id].type === 'spell' && CARDS[id].cost <= 2))));
+  const escorting = escorts.reduce((n, id) => n + has(id), 0);
+  if (sorts.length) {
+    if (escorting * k < 4) note('tip', 'sortThin', { n: escorting, names: names(sorts), cards: want(crew === 'tide' ? ['T04', 'N04', 'T09'] : ['N04', 'K04', 'N08']) });
+    else note('good', 'sortPlan', { names: names(sorts), escorts: names(escorts) });
+  } else if (c('surge') >= 6 && escorting * k >= 4) note('tip', 'sortAdd', { cards: want(['N31', crew === 'kiln' ? 'K19' : 'T19']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
   return out;
@@ -197,6 +206,13 @@ const COMBOS = Object.freeze([
   { a: 'N30', b: 'N04', text: 'Chalk on the Urchin: a 2/6 that gains +2 attack from every blow it lives through.', turns: 2 },
   { a: 'T18', b: 'T02', text: 'The Tortoise draws each time it is hurt and lives; Mending Mist puts 4 health back so it can be hurt again.', turns: 2 },
   { a: 'T18', b: 'T09', text: 'Mason gives the Tortoise +1/+2: a 3/8 Guard that draws whenever something attacks into it.', turns: 2 },
+  { a: 'T19', b: 'T04', text: 'Lancer one turn, Glass Buoy on it the next: it attacks behind the Shell, survives, and its Sortie puts the Shell straight back on.', turns: 2 },
+  { a: 'T19', b: 'N04', text: 'Chalk on the Lancer: a 4/5 that comes back from most trades, and each time it does it has a Shell for the next one.', turns: 2 },
+  { a: 'T19', b: 'T09', text: 'Mason gives the Lancer +1/+2: it survives the trade, and its Sortie hands it a Shell for the one after.', turns: 2 },
+  { a: 'N31', b: 'T04', text: 'Glass Buoy on the Marten: it attacks behind the Shell, comes back unhurt and draws a card.', turns: 2 },
+  { a: 'N31', b: 'N04', text: 'Chalk on the Marten: a 3/6 that survives most trades and draws a card each time it does.', turns: 2 },
+  { a: 'K04', b: 'K19', text: 'Tongs clear a small Guard so the Raider can attack the keeper next turn: nothing hits back, and its Sortie deals 1 to every enemy minion.', turns: 2 },
+  { a: 'K19', b: 'N04', text: 'Chalk on the Raider: a 4/6 that wins its trade, comes back and deals 1 to every enemy minion.', turns: 2 },
   { a: 'K05', b: 'K10', text: 'Three Wicklings one turn, the Gong the next: +2 attack each and a card. They cannot attack the turn they arrive, so this takes two turns.', turns: 2 },
   { a: 'N03', b: 'N22', text: 'Two Wicklings, then the Muster makes every minion you have +2/+2 for good.' },
   { a: 'N04', b: 'N06', text: 'Play the Runner one turn and Chalk it the next: a 3/3 that still has its Shell.', turns: 2 },

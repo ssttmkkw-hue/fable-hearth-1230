@@ -51,6 +51,8 @@ const TABLE = {
   T17: ['Stillwater Scribe', 4, '2/4', 'Vigil: Draw one.'],
   N30: ['Flint Urchin', 2, '1/4', 'Grit: Gain +2 attack.'], K18: ['Clinker Boar', 4, '3/5', 'Grit: Deal 2 damage to the enemy hero.'],
   T18: ['Saltback Tortoise', 4, '2/6', 'Guard. Grit: Draw one.'],
+  N31: ['Boarding Marten', 3, '2/4', 'Sortie: Draw one.'], K19: ['Slagline Raider', 4, '3/4', 'Sortie: Deal 1 damage to all enemy minions.'],
+  T19: ['Shoal Lancer', 3, '3/3', 'Sortie: Gain Shell.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -60,7 +62,7 @@ test('catalog matches the brief: names, costs, bodies, text, crews and keyword f
     eq(d.name, name, id); eq(d.cost, cost, id); eq(d.text, text, id);
     eq(d.type === 'spell' ? 'S' : `${d.atk}/${d.hp}`, body, id);
     eq(d.crew, { N: 'common', K: 'kiln', T: 'tide' }[id[0]], id);
-    if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text.replace(/(Slipstream|Flotilla):.*$/, '')), `${id} ${k}`);
+    if (d.type === 'minion') for (const k of ['guard', 'surge', 'shell']) eq(d.kw.includes(k), new RegExp(`\\b${KEYWORDS[k].name}\\b`).test(text.replace(/(Slipstream|Flotilla|Sortie):.*$/, '')), `${id} ${k}`);
     eq(!!d.arrival, text.includes('Arrival:'), id + ' arrival');
     eq(!!d.lastLight, text.includes('Last Light:'), id + ' last light');
     eq(!!d.salvage, text.includes('Salvage:'), id + ' salvage');
@@ -346,6 +348,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 68);
+  eq(seen.size, 71);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

@@ -172,6 +172,18 @@ export const PUZZLES = Object.freeze([
     solution: [{ attack: 'f0', target: 'e0' }, { attack: 'f1', target: 'eh' }, { play: 'K04', target: 'eh' }, { power: 'eh' }],
     trap: [{ play: 'K04', target: 'e0' }],
   },
+  // Round 16: Sortie. The Raider's sweep after its attack is the extra point of damage on both Guards,
+  // but only if it attacks the larger one and the smaller one is still there to be swept.
+  {
+    id: 'out-and-back', title: 'Out and Back', level: 2, goal: 'win',
+    brief: 'Defeat Oru this turn. He has 5 health behind two Guards.',
+    hint: 'Slagline Raider deals 1 to every enemy minion after an attack it survives. Send it at the Guard that needs the most damage, and let the sweep and Hot Rivet finish both.',
+    keepers: ['iva', 'oru'], mana: 2,
+    me: { hand: [], board: ['K19', 'K06', 'N05'] },
+    foe: { hero: { hp: 5 }, board: ['N10', 'N01'] },
+    solution: [{ attack: 'f0', target: 'e0' }, { power: 'e0' }, { attack: 'f1', target: 'eh' }, { attack: 'f2', target: 'eh' }],
+    trap: [{ attack: 'f0', target: 'e1' }, { attack: 'f1', target: 'e0' }, { attack: 'f2', target: 'eh' }, { power: 'eh' }],
+  },
 ]);
 export const PUZZLE_IDS = Object.freeze(PUZZLES.map((p) => p.id));
 export const puzzleById = (id) => PUZZLES.find((p) => p.id === id) || null;

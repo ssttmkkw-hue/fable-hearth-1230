@@ -50,6 +50,8 @@ const common = [
   minion('N29', 'Nightlamp Heron', 3, 2, 4, 'Vigil: Gain 2 armor.', { vigil: [{ op: 'armor', n: 2 }] }),
   // Round 14: Grit. `grit` ops run each time the minion takes damage and survives.
   minion('N30', 'Flint Urchin', 2, 1, 4, 'Grit: Gain +2 attack.', { grit: [{ op: 'buff', who: 'self', atk: 2, hp: 0 }] }),
+  // Round 16: Sortie. `sortie` ops run each time the minion attacks and is still in play once the attack has settled.
+  minion('N31', 'Boarding Marten', 3, 2, 4, 'Sortie: Draw one.', { sortie: [DRAW(1)] }),
 ];
 
 const kiln = [
@@ -71,6 +73,7 @@ const kiln = [
   minion('K16', 'Anvil Chorister', 3, 2, 4, 'Resound: Deal 1 damage to the enemy hero.', { resound: [D(1, 'enemyHero')] }),
   minion('K17', 'Banked Salamander', 3, 1, 4, 'Vigil: Gain +2 attack.', { vigil: [{ op: 'buff', who: 'self', atk: 2, hp: 0 }] }),
   minion('K18', 'Clinker Boar', 4, 3, 5, 'Grit: Deal 2 damage to the enemy hero.', { grit: [D(2, 'enemyHero')] }),
+  minion('K19', 'Slagline Raider', 4, 3, 4, 'Sortie: Deal 1 damage to all enemy minions.', { sortie: [D(1, 'allEnemyMinions')] }),
 ];
 
 const tide = [
@@ -92,6 +95,7 @@ const tide = [
   minion('T16', 'Reed Piper', 3, 2, 4, 'Resound: Summon a Wickling.', { resound: [SUMMON(1)] }),
   minion('T17', 'Stillwater Scribe', 4, 2, 4, 'Vigil: Draw one.', { vigil: [DRAW(1)] }),
   minion('T18', 'Saltback Tortoise', 4, 2, 6, 'Guard. Grit: Draw one.', { kw: ['guard'], grit: [DRAW(1)] }),
+  minion('T19', 'Shoal Lancer', 3, 3, 3, 'Sortie: Gain Shell.', { sortie: [{ op: 'grant', who: 'self', kw: ['shell'] }] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -145,7 +149,8 @@ export const RECIPES = Object.freeze({
   'recipe-iva-tempo': {
     id: 'recipe-iva-tempo', keeper: 'iva', name: 'Quick Hands', style: 'Kiln tempo',
     blurb: 'Surge minions and cheap removal take every good trade the moment it appears. Keep the board, then turn the survivors on the keeper.',
-    cards: twice('K02 K03 N06 K04 N08 N12 K06 K09 N16 N18 N19 K12'),
+    // Round 16 balance: Quick Temper became Slagline Raider (41% in the round 15 matrix).
+    cards: twice('K19 K03 N06 K04 N08 N12 K06 K09 N16 N18 N19 K12'),
   },
   'recipe-iva-forge': {
     id: 'recipe-iva-forge', keeper: 'iva', name: 'Slow Forge', style: 'Kiln control',
@@ -247,6 +252,17 @@ export const RECIPES = Object.freeze({
     blurb: 'Fill the row with Lantern Tender, Wick Basket and Night Ferry, then let it sit: Stillwater Scribe draws and Nightlamp Heron adds armor each turn they do not attack, Pennant Runner draws on arrival, and Tidewall Cantor puts a Shell on every watcher. Sluice Gate clears small attackers and Highwind Muster turns the moored row into the finish. Nothing here removes one large minion, and few Guards stand in front of the watchers.',
     cards: twice('T17 N29 T15 N27 N07 N03 N20 T03 T05 T08 N22 N05'),
   },
+  // Round 16: the two Sortie lists (docs/progress.md, round 16, has the measurements).
+  'recipe-iva-boarding': {
+    id: 'recipe-iva-boarding', keeper: 'iva', name: 'Boarding Party', style: 'Kiln sortie',
+    blurb: 'Slagline Raider deals 1 to every enemy minion and Boarding Marten draws each time they attack and come back. Clear the Guard with Spark Tongs, Signal Needle or a Surge minion, send them at the keeper, where nothing hits back, and use Sailmaker\'s Chalk when they must fight. Hot Rivet finishes what the Raider\'s sweep leaves on 1 health. Light on Guards of its own.',
+    cards: twice('K19 N31 N04 K04 N08 K06 N02 K09 K03 K12 N01 K11'),
+  },
+  'recipe-oru-shoal': {
+    id: 'recipe-oru-shoal', keeper: 'oru', name: 'Shoal Lancers', style: 'Tide sortie',
+    blurb: 'Shoal Lancer puts its Shell back on after every attack it survives, and Boarding Marten draws. Give the Lancer its first Shell with Glass Buoy, or health with Sailmaker\'s Chalk and Moonpool Mason, and it trades into a minion each turn without a scratch. Foam Fencer fights the same way, Tidal Locksmith and Ferry Beetle hold the early turns, and Sluice Gate and the Writ answer what the lances cannot.',
+    cards: twice('T19 N31 T04 N04 T09 T07 T03 N10 T08 T11 T10 N05'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -260,6 +276,7 @@ export const KEYWORDS = Object.freeze({
   slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
   resound: { name: 'Resound', text: 'Happens each time you play a spell while this minion is in play. Minion first, then your spells.' },
   grit: { name: 'Grit', text: 'Happens each time this minion takes damage and survives. A broken Shell is not damage. Heal it and it can be hurt again.' },
+  sortie: { name: 'Sortie', text: 'Happens each time this minion attacks and survives. A Shell, extra health or a weak target brings it back. The opposite of Vigil.' },
   vigil: { name: 'Vigil', text: 'Happens at the end of your turn if this minion did not attack this turn. That includes the turn it is played. Attack, or keep the watch.' },
   flotilla: { name: 'Flotilla', text: 'A bonus you get if you already have three or more minions in play. Build the row first, then this card.' },
 });

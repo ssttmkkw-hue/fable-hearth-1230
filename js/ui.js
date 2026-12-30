@@ -853,6 +853,8 @@ async function lunge(src, target) {
     { transform: 'translate(0,0)' },
   ], { duration: dur(370) });
   after(() => { an.cancel(); a.classList.remove('lunging'); }, dur(370) + 30);
+  // the attacker leaves a short wake of its crew's motes along the line of the charge
+  { const crew = crewOfEl(a); for (let i = 1; i <= 3; i++) after(() => P.emit({ x: p.x + dx * 0.2 * i, y: p.y + dy * 0.2 * i }, crew, { mode: 'trail', count: 2, ms: 300 }), dur(65 + i * 30)); }
   await sleep(170);
 }
 /** Opposing plays are shown face-up long enough to read; the full text is in the ledger. */
@@ -1008,6 +1010,37 @@ function lampGlow(pt, width = 70, ms = 560) {
   const n = fxNode('vig-lamp', pt.x, pt.y, dur(ms) + 120, '<b></b><b></b>');
   n.style.setProperty('--w', Math.round(width) + 'px');
   n.style.setProperty('--ms', dur(ms) + 'ms');
+}
+/** Sortie's own shape: three pennant chevrons fly out from the minion along the line of the attack it came back from. */
+function sortieFx(pt, ang, width = 60) {
+  if (!pt || reduced.matches) return;
+  ring(pt, 'sortiering', 400);
+  const deg = Math.round(ang * 57.3), reach = width * 1.5;
+  for (let i = 0; i < 3; i++) {
+    const ms = dur(380), n = fxNode('sortie-chev', pt.x, pt.y, ms + dur(i * 70) + 80);
+    n.style.setProperty('--w', Math.round(width * (0.62 - i * 0.1)) + 'px');
+    const at = (d, s) => `translate(-50%,-50%) rotate(${deg}deg) translateX(${d.toFixed(1)}px) scale(${s})`;
+    n.animate([
+      { transform: at(width * 0.1, 0.5), opacity: 0 },
+      { transform: at(width * 0.45, 1), opacity: 1, offset: 0.25, easing: 'ease-out' },
+      { transform: at(reach, 0.85), opacity: 0 },
+    ], { duration: ms, delay: dur(i * 70), fill: 'both' });
+  }
+}
+/** Combat contact: a blade stroke across the character that was hit, crossed by a second for a heavy blow. */
+function slashMark(pt, width = 60, heavy = false, crew = 'common') {
+  if (!pt || reduced.matches) return;
+  const tilt = -38 + Math.random() * 16;
+  for (let i = 0; i < (heavy ? 2 : 1); i++) {
+    const ms = dur(300), n = fxNode('slash crew-' + crew, pt.x, pt.y, ms + dur(i * 60) + 80);
+    n.style.setProperty('--w', Math.round(width * (heavy ? 1.25 : 1)) + 'px');
+    const r = i ? -tilt + 180 : tilt;
+    n.animate([
+      { transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(0)`, opacity: 1 },
+      { transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1)`, opacity: 1, offset: 0.35, easing: 'ease-out' },
+      { transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1.06) scaleY(.3)`, opacity: 0 },
+    ], { duration: ms, delay: dur(i * 60), fill: 'both' });
+  }
 }
 /** Grit's own shape: a jagged spark-star struck off the minion that took the blow and stayed up. */
 function gritStar(pt, width = 70, ms = 440) {
@@ -1292,6 +1325,12 @@ async function animate(ev) {
       show(ev.snap);
       popHits(hits);
       impactFx(hits, ev, crew);
+      // an attack leaves a blade stroke on each character it hurt, in the colour of the one who struck
+      if (ev.combat) for (const x of hits) {
+        if (x.shell || !x.n) continue;
+        const el = elFor(x.id), by = lastAtk && elFor(x.id === lastAtk.target ? lastAtk.src : lastAtk.target);
+        slashMark(posOf(x.id), el ? Math.min(el.offsetWidth, 110) : 60, x.n >= 4, by && by.classList.contains('token') ? crewOfEl(by) : crew);
+      }
       if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { flare(cls === 'water' ? 'tide' : 'kiln'); const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
       await sleep(ev.combat ? 340 : 400);
       break;
@@ -1412,6 +1451,20 @@ async function animate(ev) {
       if (at) { P.emit(at, 'kiln', { mode: 'out', count: 7, spread: w * 0.8, ms: 300, variant: 2 }); P.emit({ x: at.x, y: at.y - w * 0.3 }, CARDS[ev.card].crew, { mode: 'up', count: 4, spread: w * 0.5, ms: 360 }); }
       if (tok) pulse(tok, 'bracing', 520);
       kwPop(null, 'grit', at);
+      if (reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(320);
+      break;
+    }
+    case 'sortie': {
+      // the attacker that came back: pennant chevrons fly out along the line of its attack; what it pays follows as its own event
+      show(ev.snap);
+      const at = posOf(ev.src), tok = elFor(ev.src), w = tok ? tok.offsetWidth : 60, to = posOf(ev.target);
+      const ang = at && to ? Math.atan2(to.y - at.y, to.x - at.x) : (ev.pl === me ? -Math.PI / 2 : Math.PI / 2);
+      sortieFx(at, ang, w);
+      if (at) P.emit(at, CARDS[ev.card].crew, { mode: 'cone', angle: ang, arc: 0.9, count: 7, spread: w * 1.1, ms: 320, variant: 2 });
+      if (tok) pulse(tok, 'sallying', 520);
+      kwPop(null, 'sortie', at);
       if (reduced.matches) toast(entry.text);
       SND.cue('trigger');
       await sleep(320);
@@ -1592,6 +1645,8 @@ function render() {
 
   // rows
   const blow = blowOf(sel, v);
+  // a Sortie minion being aimed: the enemy minions whose blow back it would survive are tagged
+  const sallier = (() => { if (!sel || sel.mode !== 'target' || sel.kind !== 'attack') return null; const c = E.findChar(v, sel.source); return c && c.kind === 'minion' && CARDS[c.obj.id].sortie ? c.obj : null; })();
   for (const pl of [0, 1]) {
     const mine = pl === me;
     sync($('row-' + (mine ? 0 : 1)), v.players[pl].board, (m) => m.iid, (m) => {
@@ -1605,6 +1660,8 @@ function render() {
       if (def.vigil) { el.classList.add('vigil'); el.append(h('span', 't-vig', '<i></i>')); }
       // a Grit minion wears three scratch marks: it pays each time it is hurt and lives
       if (def.grit) { el.classList.add('grit'); el.append(h('span', 't-grit', '<i></i>')); }
+      // a Sortie minion flies a small blue pennant: it pays each time it attacks and comes back
+      if (def.sortie) { el.classList.add('sortie'); el.append(h('span', 't-sortie', '<i></i>')); }
       return el;
     }, (el, m) => {
       const def = CARDS[m.id], atk = E.atkOf(m);
@@ -1621,10 +1678,12 @@ function render() {
       c.toggle('legal', !!targets && targets.includes(m.iid));
       // a blow this enemy Grit minion would survive pays its owner: say so before the choice, not after
       c.toggle('grit-warn', !mine && !!def.grit && blow > 0 && !!targets && targets.includes(m.iid) && !m.shell && blow < m.hp);
+      c.toggle('sortie-ok', !mine && !!sallier && !!targets && targets.includes(m.iid) && (sallier.shell || atk < sallier.hp));
+      c.toggle('sortie-armed', !!sallier && sallier.iid === m.iid);
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
-      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${def.grit ? ', Grit' : ''}${def.vigil ? (v.phase === 'main' && v.active === pl ? (m.attacked ? ', Vigil dark' : ', Vigil lit') : ', Vigil') : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
+      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${def.grit ? ', Grit' : ''}${def.sortie ? ', Sortie' : ''}${def.vigil ? (v.phase === 'main' && v.active === pl ? (m.attacked ? ', Vigil dark' : ', Vigil lit') : ', Vigil') : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
 
@@ -1709,7 +1768,7 @@ function render() {
   else if (v.phase === 'over') setStatus('over', v.winner === 'draw' ? T.draw : v.winner === me ? T.victory : T.defeat);
   else if (v.phase === 'mulligan') setStatus('resolve', T.mulliganTitle);
   else if (drag && drag.mode !== 'aim') setStatus('target', drag.over ? (drag.mode === 'place' ? T.dropSlot : T.dropPlay) : T.dropCancel);
-  else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : (sel.hint || T.chooseTarget) + ($('row-1').querySelector('.token.grit-warn') ? ' · ' + T.gritWarn : ''));
+  else if (sel) setStatus('target', sel.mode === 'place' ? T.chooseSlot : (sel.hint || T.chooseTarget) + ($('row-1').querySelector('.token.grit-warn') ? ' · ' + T.gritWarn : sallier ? ' · ' + ($('row-1').querySelector('.token.sortie-ok') ? T.sortWarn : T.sortFree) : ''));
   else if (!myTurn) { if ($('status').dataset.kind !== 'intent' || !G.busy) setStatus('think', pz ? T.enemyReplies : T.thinking); }
   else if (G.busy) setStatus('resolve', T.resolving);
   else if (pz) setStatus('your', pz.title, pz.brief, T.goal);
@@ -2207,6 +2266,7 @@ function minionTags(m, def) {
 function vigilNote(c) {
   const m = c.obj, def = CARDS[m.id], v = G.view;
   if (def.grit) return `<p class="grit-note">${T.gritNote(m.hp)}</p>`;
+  if (def.sortie) return `<p class="sortie-note">${T.sortNote}</p>`;
   if (!def.vigil || !v) return '';
   if (!(v.phase === 'main' && v.active === c.pl)) return c.pl === G.human ? '' : `<p class="vig-note">${T.vigFoe}</p>`;
   if (c.pl !== G.human) return `<p class="vig-note">${T.vigFoe}</p>`;

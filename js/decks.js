@@ -309,7 +309,7 @@ export function createLibrary(storage) {
 }
 
 // ---------- collection search ----------
-const KW_WORDS = { guard: 'guard', surge: 'surge', shell: 'shell', arrival: 'arrival', lastLight: 'last light', salvage: 'salvage', slipstream: 'slipstream', flotilla: 'flotilla', resound: 'resound', vigil: 'vigil', grit: 'grit' };
+const KW_WORDS = { guard: 'guard', surge: 'surge', shell: 'shell', arrival: 'arrival', lastLight: 'last light', salvage: 'salvage', slipstream: 'slipstream', flotilla: 'flotilla', resound: 'resound', vigil: 'vigil', grit: 'grit', sortie: 'sortie' };
 export function keywordsOf(def) {
   const k = [...def.kw];
   if (def.arrival) k.push('arrival');
@@ -320,6 +320,7 @@ export function keywordsOf(def) {
   if (def.resound) k.push('resound');
   if (def.vigil) k.push('vigil');
   if (def.grit) k.push('grit');
+  if (def.sortie) k.push('sortie');
   return k;
 }
 const hay = (def) => `${def.name} ${def.text} ${keywordsOf(def).map((k) => KW_WORDS[k]).join(' ')} ${def.type} ${def.crew === 'common' ? 'harbor common' : def.crew}`.toLowerCase();

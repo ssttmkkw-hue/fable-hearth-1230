@@ -230,8 +230,8 @@ test('salvage recipes: Ash Exchange and Wrecklight Watch are legal 24-card lists
     assert.ok(D.isValid(r), r.name); eq(Object.values(r.cards).reduce((a, b) => a + b, 0), 24);
   }
   assert.ok(Object.keys(PRESETS).length + Object.keys(RECIPES).length >= 8);
-  // the six earlier lists are untouched
-  eq(RECIPES['recipe-iva-tempo'].cards.join(' '), 'K02 K02 K03 K03 N06 N06 K04 K04 N08 N08 N12 N12 K06 K06 K09 K09 N16 N16 N18 N18 N19 N19 K12 K12');
+  // Quick Hands as it stands since round 16 (Quick Temper became Slagline Raider)
+  eq(RECIPES['recipe-iva-tempo'].cards.join(' '), 'K19 K19 K03 K03 N06 N06 K04 K04 N08 N08 N12 N12 K06 K06 K09 K09 N16 N16 N18 N18 N19 N19 K12 K12');
 });
 test('salvage recipes: both lists finish seeded duels against a starter without an illegal action', () => {
   const fails = [];

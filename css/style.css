@@ -1162,3 +1162,25 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .r-fx.crew-tide .r-rays { background: repeating-conic-gradient(from 0deg, #8ffff02e 0 9deg, #8ffff000 9deg 24deg); }
 @keyframes rRays { 0% { transform: rotate(0deg) scale(.5); opacity: 0; } 8% { transform: rotate(8deg) scale(1); opacity: 1; } 85% { opacity: 1; } 100% { transform: rotate(100deg) scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .token.grit-warn::after { animation: none; } .r-fx, .death-half, .death-cut, .death-wisp { display: none; } }
+
+/* ---------- Round 16: Sortie, combat strokes ---------- */
+/* On a Sortie minion: a royal-blue pennant with two white chevrons. Blue is used by no other token marker. */
+.t-sortie { position: absolute; left: 50%; top: -9%; width: 38%; height: 24%; translate: -50% 0; pointer-events: none; z-index: 3; filter: drop-shadow(0 1px 2px #000c); background: linear-gradient(#6f9bff, #2f56d8); border: 1.5px solid #0c1a52; clip-path: polygon(0 0, 82% 0, 100% 50%, 82% 100%, 0 100%, 12% 50%); }
+.t-sortie::before, .t-sortie i { content: ""; position: absolute; top: 18%; bottom: 18%; width: 26%; background: #f4f8ff; clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); }
+.t-sortie::before { left: 24%; } .t-sortie i { left: 52%; }
+.token.sortie-armed .t-sortie { filter: drop-shadow(0 0 5px #8fb4ff) brightness(1.25); animation: sortie-arm .7s ease-in-out infinite alternate; }
+@keyframes sortie-arm { from { scale: 1; } to { scale: 1.18; } }
+.token.sallying { animation: sortie-sally .5s ease-out; }
+.token.sallying .t-frame { box-shadow: 0 0 0 3px #8fb4ff, 0 0 20px #3f6cff; }
+@keyframes sortie-sally { 0% { transform: scale(1); } 25% { transform: scale(1.1) rotate(-2deg); } 55% { transform: scale(1.04) rotate(1.5deg); } 100% { transform: scale(1); } }
+.sortie-chev { position: fixed; width: var(--w, 36px); height: var(--w, 36px); pointer-events: none; z-index: 6; background: linear-gradient(90deg, #3f6cff00, #8fb4ff 45%, #ffffff); clip-path: polygon(0 0, 42% 0, 100% 50%, 42% 100%, 0 100%, 58% 50%); filter: drop-shadow(0 0 4px #5c8dff); }
+.ring.sortiering { border: 3px solid #cfe0ff; box-shadow: 0 0 12px #5c8dff, inset 0 0 8px #5c8dff88; --to: 4.8; }
+.pop.kw-sortie { background: linear-gradient(100deg, #f4f8ff, #b9d0ff 55%, #6f9bff); border-color: #0c1a52; }
+.sortie-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px solid #8fb4ff88; color: #e6eeff; background: #1f3a9044; }
+/* an enemy minion whose blow back the aimed Sortie minion would survive: a blue tag */
+.token.sortie-ok:not(.grit-warn)::after { content: "Sortie"; position: absolute; left: 50%; top: -30%; translate: -50% 0; z-index: 5; padding: 1px 6px 2px; border-radius: 6px 6px 6px 1px; font: 800 .62rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #f4f8ff; background: #2f56d8; border: 1.5px solid #b9d0ff; box-shadow: 0 2px 6px #000a; pointer-events: none; white-space: nowrap; animation: gritWarn .9s ease-in-out infinite alternate; }
+/* Combat contact: a blade stroke across the character that was hit. */
+.slash { position: fixed; width: var(--w, 60px); height: 9px; margin-left: 0; pointer-events: none; z-index: 6; border-radius: 50%; background: linear-gradient(90deg, #ffffff00, #ffffff 30%, #fff 70%, #ffffff00); clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%); filter: drop-shadow(0 0 5px #ffe9b0); }
+.slash.crew-kiln { filter: drop-shadow(0 0 5px #ff8a3c) drop-shadow(0 0 2px #ffd28a); }
+.slash.crew-tide { filter: drop-shadow(0 0 5px #36e0d0) drop-shadow(0 0 2px #b8fff4); }
+@media (prefers-reduced-motion: reduce) { .token.sallying, .token.sortie-armed .t-sortie, .token.sortie-ok:not(.grit-warn)::after { animation: none; } }

@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: eighteen more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: twenty more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 18);
+  eq(recipes.length, 20);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: eighteen more legal lists, immutable, playable and selectable lik
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 20, 'twenty different sample lists');
+  eq(new Set(names).size, 22, 'twenty-two different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 20);
+  eq(lib.catalog().length, 22);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -263,6 +263,10 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
       // the two round 10 lists likewise: sold on Slipstream
       assert.ok(a.notes.some((n) => n.code === 'slipPlan'), d.name + ' reads as a Slipstream list: ' + JSON.stringify(a.notes));
       assert.ok(a.counts.slipstream >= 4, d.name);
+    } else if (/sortie/.test(d.style)) {
+      // the two round 16 lists: sold on Sortie
+      assert.ok(a.notes.some((n) => n.code === 'sortPlan'), d.name + ' reads as a Sortie list: ' + JSON.stringify(a.notes));
+      assert.ok(a.counts.sortie >= 4, d.name);
     } else if (/grit/.test(d.style)) {
       // the two round 14 lists: sold on Grit
       assert.ok(a.notes.some((n) => n.code === 'gritPlan'), d.name + ' reads as a Grit list: ' + JSON.stringify(a.notes));
