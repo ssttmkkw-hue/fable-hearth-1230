@@ -1,6 +1,8 @@
 # fable-hearth-1230
 炉石类单人 AI 卡牌对战（Codex 写提示词，Claude Fable 5.2 多轮迭代）
 
+每轮做了什么：[每轮进展](docs/每轮进展.md)
+
 ## Windharbor Keepers
 
 An original single-player card battler for phones and desktop browsers. Two keepers, 48 cards, 24-card decks, five board slots, a local AI opponent. Static files only: no build step, no server code, no external requests, no accounts.
