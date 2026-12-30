@@ -201,6 +201,8 @@ function hit(s, id, n) {
   if (c.kind === 'minion') {
     if (o.shell) { o.shell = false; return { id, n: 0, shell: true }; }
     o.hp -= n;
+    // Grit: a minion that is hurt and lives answers once the blow has been settled
+    if (CARDS[o.id].grit) o.hurt = true;
     return { id, n };
   }
   const absorbed = Math.min(o.armor, n);
@@ -297,20 +299,30 @@ function doOp(s, op, ctx) {
   }
 }
 
-// Remove every dead minion together, queueing Last Lights active side first, left to right.
+// Remove every dead minion together, queueing Last Lights active side first, left to right,
+// then the Grit of the hurt survivors.
 function sweep(s, q) {
   const dead = [];
   for (const pl of [s.active, other(s.active)]) {
     for (const m of s.players[pl].board) if (m.hp <= 0) dead.push({ pl, m });
   }
-  if (!dead.length) return;
+  // Grit: every minion that took damage and is still standing answers once for that blow, active side
+  // first, left to right, after the Last Lights of the minions that fell with it.
+  const gritty = [];
+  for (const pl of [s.active, other(s.active)]) {
+    for (const m of s.players[pl].board) if (m.hurt) { delete m.hurt; if (m.hp > 0) gritty.push({ pl, m }); }
+  }
+  if (dead.length) sweepDead(s, q, dead);
+  for (const { pl, m } of gritty) q.push({ kind: 'grit', ops: CARDS[m.id].grit, ctx: { pl, src: m.iid, card: m.id, fx: 'grit' } });
+}
+function sweepDead(s, q, dead) {
   for (const p of s.players) p.board = p.board.filter((m) => m.hp > 0);
   // Salvage counts a seat's own losses this turn; a broken Shell is not a death and never gets here.
   for (const d of dead) s.players[d.pl].fallen = (s.players[d.pl].fallen || 0) + 1;
   emit(s, { t: 'deaths', ids: dead.map((d) => d.m.iid), cards: dead.map((d) => d.m.id), pls: dead.map((d) => d.pl) });
   for (const { pl, m } of dead) {
     const ll = CARDS[m.id].lastLight;
-    if (ll) q.push({ ops: ll, ctx: { pl, src: m.iid, card: m.id, fx: 'lastLight' } });
+    if (ll) q.push({ kind: 'lastLight', ops: ll, ctx: { pl, src: m.iid, card: m.id, fx: 'lastLight' } });
   }
 }
 
@@ -322,7 +334,11 @@ function settle(s) {
     sweep(s, q);
     if (!q.length) return;
     const e = q.shift();
-    emit(s, { t: 'trigger', kind: 'lastLight', card: e.ctx.card, pl: e.ctx.pl, src: e.ctx.src });
+    if (e.kind === 'grit') {
+      // a Grit minion that has left play since the blow does nothing
+      if (!s.players[e.ctx.pl].board.some((m) => m.iid === e.ctx.src)) continue;
+      emit(s, { t: 'grit', card: e.ctx.card, pl: e.ctx.pl, src: e.ctx.src });
+    } else emit(s, { t: 'trigger', kind: 'lastLight', card: e.ctx.card, pl: e.ctx.pl, src: e.ctx.src });
     for (const op of e.ops) {
       doOp(s, op, e.ctx);
       if (checkOver(s)) return;

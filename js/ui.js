@@ -779,10 +779,11 @@ function popHits(hits) {
     if (x.shell) {
       pop(x.id, 'Shell breaks', 'shellbreak', i * 70, pt);
       burst(pt, 'shard', 7, 40, 300);
+      { const tok = elFor(x.id); shellShatter(pt, tok ? tok.offsetWidth : 60); ring(pt, 'shellring', 380); }
       SND.cue('shell');
       return;
     }
-    if (x.armor) { pop(x.id, `−${x.armor} armor`, 'armor', i * 70, pt); SND.cue('armor'); }
+    if (x.armor) { pop(x.id, `−${x.armor} armor`, 'armor', i * 70, pt); ring(pt, 'steel', 320); P.emit(pt, 'common', { mode: 'out', count: 3 + Math.min(x.armor, 4), spread: 50, ms: 280, variant: 2 }); SND.cue('armor'); }
     if (x.n) pop(x.id, '−' + x.n, 'dmg', i * 70 + (x.armor ? 140 : 0), pt);
     ring(pt, 'impact', 160);
     if (x.n >= 4) big = true;
@@ -952,6 +953,47 @@ function lampGlow(pt, width = 70, ms = 560) {
   n.style.setProperty('--w', Math.round(width) + 'px');
   n.style.setProperty('--ms', dur(ms) + 'ms');
 }
+/** Grit's own shape: a jagged spark-star struck off the minion that took the blow and stayed up. */
+function gritStar(pt, width = 70, ms = 440) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('grit-star', pt.x, pt.y, dur(ms) + 100, '<b></b><b></b>');
+  n.style.setProperty('--w', Math.round(width) + 'px');
+  n.style.setProperty('--ms', dur(ms) + 'ms');
+}
+/** A Shell breaking: the dome flashes and widens, and its facets fly apart and fall. */
+function shellShatter(pt, width = 60) {
+  if (!pt || reduced.matches) return;
+  const dome = fxNode('shell-dome', pt.x, pt.y, dur(420) + 80);
+  dome.style.setProperty('--w', Math.round(width) + 'px');
+  dome.style.animationDuration = dur(420) + 'ms';
+  const count = 9;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + Math.random() * 0.5, r0 = width * 0.42, d = width * (0.7 + Math.random() * 0.6);
+    const x0 = Math.cos(a) * r0, y0 = Math.sin(a) * r0, x1 = Math.cos(a) * (r0 + d), y1 = Math.sin(a) * (r0 + d) * 0.8;
+    const ms = dur(420 + Math.random() * 200), spin = Math.round(Math.random() * 500 - 250);
+    const f = fxNode('shell-frag v' + (i % 3), pt.x, pt.y, ms + 80);
+    f.animate([
+      { transform: `translate(-50%,-50%) translate(${x0.toFixed(1)}px,${y0.toFixed(1)}px) rotate(${Math.round(a * 57.3)}deg) scale(1)`, opacity: 1 },
+      { transform: `translate(-50%,-50%) translate(${x1.toFixed(1)}px,${y1.toFixed(1)}px) rotate(${Math.round(a * 57.3) + spin * 0.6}deg) scale(.9)`, opacity: 1, offset: 0.5, easing: 'ease-in' },
+      { transform: `translate(-50%,-50%) translate(${(x1 * 1.08).toFixed(1)}px,${(y1 + width * 0.7).toFixed(1)}px) rotate(${Math.round(a * 57.3) + spin}deg) scale(.4)`, opacity: 0 },
+    ], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+  }
+  P.emit(pt, 'tide', { mode: 'out', count: 7, spread: width * 0.8, ms: 320, variant: 0 });
+}
+/** Fatigue: ash flakes drift down over the keeper, more of them the harder the empty deck hits. */
+function ashFall(pt, n = 5, spread = 60) {
+  if (!pt || reduced.matches) return;
+  for (let i = 0; i < n; i++) {
+    const x = pt.x + (Math.random() - 0.5) * spread * 1.8, y = pt.y - spread * (0.5 + Math.random() * 0.5);
+    const ms = dur(620 + Math.random() * 320), sway = (Math.random() - 0.5) * 30;
+    const f = fxNode('ash-flake', x, y, ms + dur(i * 45) + 80);
+    f.animate([
+      { transform: 'translate(-50%,-50%) rotate(0deg) scale(.5)', opacity: 0 },
+      { transform: `translate(-50%,-50%) translate(${(sway * 0.5).toFixed(1)}px,${(spread * 0.5).toFixed(1)}px) rotate(120deg) scale(1)`, opacity: 0.95, offset: 0.3 },
+      { transform: `translate(-50%,-50%) translate(${sway.toFixed(1)}px,${(spread * 1.5).toFixed(1)}px) rotate(300deg) scale(.6)`, opacity: 0 },
+    ], { duration: ms, delay: dur(i * 45), easing: 'ease-in', fill: 'both' });
+  }
+}
 /** Healing: small crosses float up from the mended character, more of them for a larger heal. */
 function plusRise(pt, n = 3, spread = 30) {
   if (!pt || reduced.matches) return;
@@ -1100,8 +1142,12 @@ async function animate(ev) {
       const chip = $(ev.pl === me ? 'my-deck' : 'opp-deck'), from = center(chip);
       pop(null, T.fatiguePop(ev.n), 'fatigue', 0, from);
       SND.cue('fatigue');
+      // the empty deck shudders and coughs ash before the knock lands
+      pulse(chip, 'hollow', 520);
+      burst(from, 'ashf', 6, 30, 380);
       await boltFrom(from, ['h' + ev.pl], 'ash');
       show(ev.snap); popHits(ev.hits); flare('dark'); toast(entry.text);
+      { const at = posOf('h' + ev.pl); ring(at, 'ashring', 520); ashFall(at, 5 + Math.min(ev.n, 5) * 2, 64); }
       await sleep(650);
       break;
     }
@@ -1301,6 +1347,19 @@ async function animate(ev) {
       await sleep(300);
       break;
     }
+    case 'grit': {
+      // the minion that took the blow and stayed up: it braces, a spark-star is struck off it; what it pays follows as its own event
+      show(ev.snap);
+      const at = posOf(ev.src), tok = elFor(ev.src), w = tok ? tok.offsetWidth : 60;
+      gritStar(at, w * 1.7, 440);
+      if (at) { P.emit(at, 'kiln', { mode: 'out', count: 7, spread: w * 0.8, ms: 300, variant: 2 }); P.emit({ x: at.x, y: at.y - w * 0.3 }, CARDS[ev.card].crew, { mode: 'up', count: 4, spread: w * 0.5, ms: 360 }); }
+      if (tok) pulse(tok, 'bracing', 520);
+      kwPop(null, 'grit', at);
+      if (reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(320);
+      break;
+    }
     case 'vigil': {
       // the watcher that did not attack: its lantern swells and a beam rises; the armor, card or attack follows as its own event
       show(ev.snap);
@@ -1486,6 +1545,8 @@ function render() {
       if (def.resound) { el.classList.add('resound'); el.append(h('span', 't-res', '<i></i>')); }
       // a Vigil minion carries a small lantern: lit while it has not attacked on its owner's turn, dark once it has
       if (def.vigil) { el.classList.add('vigil'); el.append(h('span', 't-vig', '<i></i>')); }
+      // a Grit minion wears three scratch marks: it pays each time it is hurt and lives
+      if (def.grit) { el.classList.add('grit'); el.append(h('span', 't-grit', '<i></i>')); }
       return el;
     }, (el, m) => {
       const def = CARDS[m.id], atk = E.atkOf(m);
@@ -1503,7 +1564,7 @@ function render() {
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
-      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${def.vigil ? (v.phase === 'main' && v.active === pl ? (m.attacked ? ', Vigil dark' : ', Vigil lit') : ', Vigil') : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
+      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${def.grit ? ', Grit' : ''}${def.vigil ? (v.phase === 'main' && v.active === pl ? (m.attacked ? ', Vigil dark' : ', Vigil lit') : ', Vigil') : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
 
@@ -2085,6 +2146,7 @@ function minionTags(m, def) {
 /** For a Vigil minion in play: one line saying whether its lantern is lit this turn. */
 function vigilNote(c) {
   const m = c.obj, def = CARDS[m.id], v = G.view;
+  if (def.grit) return `<p class="grit-note">${T.gritNote(m.hp)}</p>`;
   if (!def.vigil || !v) return '';
   if (!(v.phase === 'main' && v.active === c.pl)) return c.pl === G.human ? '' : `<p class="vig-note">${T.vigFoe}</p>`;
   if (c.pl !== G.human) return `<p class="vig-note">${T.vigFoe}</p>`;

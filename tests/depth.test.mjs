@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: fourteen more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: sixteen more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 14);
+  eq(recipes.length, 16);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: fourteen more legal lists, immutable, playable and selectable lik
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 16, 'sixteen different sample lists');
+  eq(new Set(names).size, 18, 'eighteen different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 16);
+  eq(lib.catalog().length, 18);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -253,6 +253,10 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
       // the two round 10 lists likewise: sold on Slipstream
       assert.ok(a.notes.some((n) => n.code === 'slipPlan'), d.name + ' reads as a Slipstream list: ' + JSON.stringify(a.notes));
       assert.ok(a.counts.slipstream >= 4, d.name);
+    } else if (/grit/.test(d.style)) {
+      // the two round 14 lists: sold on Grit
+      assert.ok(a.notes.some((n) => n.code === 'gritPlan'), d.name + ' reads as a Grit list: ' + JSON.stringify(a.notes));
+      assert.ok(a.counts.grit >= 4, d.name);
     } else if (/vigil/.test(d.style)) {
       // the two round 13 lists: sold on Vigil
       assert.ok(a.notes.some((n) => n.code === 'vigPlan'), d.name + ' reads as a Vigil list: ' + JSON.stringify(a.notes));

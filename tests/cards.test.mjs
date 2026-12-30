@@ -49,6 +49,8 @@ const TABLE = {
   // round 13: the three Vigil cards
   N29: ['Nightlamp Heron', 3, '2/4', 'Vigil: Gain 2 armor.'], K17: ['Banked Salamander', 3, '1/4', 'Vigil: Gain +2 attack.'],
   T17: ['Stillwater Scribe', 4, '2/4', 'Vigil: Draw one.'],
+  N30: ['Flint Urchin', 2, '1/4', 'Grit: Gain +2 attack.'], K18: ['Clinker Boar', 4, '3/5', 'Grit: Deal 2 damage to the enemy hero.'],
+  T18: ['Saltback Tortoise', 4, '2/6', 'Guard. Grit: Draw one.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -344,6 +346,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 65);
+  eq(seen.size, 68);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

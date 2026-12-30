@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || []), ...(def.vigil || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || []), ...(def.flotilla || []), ...(def.resound || []), ...(def.vigil || []), ...(def.grit || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -19,6 +19,7 @@ export function rolesOf(def) {
   if (def.flotilla) r.add('flotilla');
   if (def.resound) r.add('resound');
   if (def.vigil) r.add('vigil');
+  if (def.grit) r.add('grit');
   // a spell cheap enough to play before a Slipstream card in the same turn
   if (def.type === 'spell' && def.cost <= 2) r.add('cheapSpell');
   // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
@@ -34,7 +35,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound', 'vigil']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell', 'flotilla', 'resound', 'vigil', 'grit']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -137,6 +138,14 @@ export function analyze(deck, size = 24) {
     if (c('guard') < 5) note('tip', 'vigThin', { n: counts.guard, names: names(vig), cards: want(crew === 'tide' ? ['T03', 'N10', 'N15'] : ['N01', 'N10', 'N15']) });
     else note('good', 'vigPlan', { names: names(vig), guards: names(guards.slice(0, 3)) });
   } else if (c('guard') >= 8) note('tip', 'vigAdd', { cards: want(['N29', crew === 'kiln' ? 'K17' : 'T17']) });
+  // --- Grit: pays each time the minion is hurt and lives, so it wants health put back or a blow you choose yourself ---
+  const grits = mine.filter((id) => CARDS[id].grit);
+  const tends = mine.filter((id) => (CARDS[id].spell || CARDS[id].arrival || []).some((o) => (o.op === 'damage' && o.who === 'allMinions') || (o.op === 'heal' && o.who === 'target') || (o.op === 'buff' && o.who === 'target' && o.hp > 0)));
+  const tending = tends.reduce((n, id) => n + has(id), 0);
+  if (grits.length) {
+    if (tending * k < 2) note('tip', 'gritThin', { n: tending, names: names(grits), cards: want(crew === 'tide' ? ['T02', 'N04', 'T09'] : ['K08', 'N04']) });
+    else note('good', 'gritPlan', { names: names(grits), tends: names(tends), spill: tends.includes('K08') });
+  } else if (tending * k >= 4) note('tip', 'gritAdd', { cards: want(['N30', crew === 'kiln' ? 'K18' : 'T18']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
   return out;
@@ -183,6 +192,11 @@ const COMBOS = Object.freeze([
   { a: 'N10', b: 'N29', text: 'Anchor Pup in front, the Heron behind: 2 armor at the end of every turn the Heron is left alone.', turns: 2 },
   { a: 'T03', b: 'T17', text: 'Locksmith first, then the Scribe behind the Guard: it draws the turn it lands and again every turn it does not attack.', turns: 2 },
   { a: 'T17', b: 'T04', text: 'Glass Buoy on the Scribe: a shelled Guard that never needs to attack and draws every turn.', turns: 2 },
+  { a: 'K18', b: 'K08', text: 'Boar one turn, Kiln Spill the next: the Spill clears the small minions and the Boar, hurt but standing, deals 2 to the enemy hero.', turns: 2 },
+  { a: 'N30', b: 'K08', text: 'Urchin first, then Kiln Spill: it lives on 2 health and comes out with 3 attack while the small minions die.', turns: 2 },
+  { a: 'N30', b: 'N04', text: 'Chalk on the Urchin: a 2/6 that gains +2 attack from every blow it lives through.', turns: 2 },
+  { a: 'T18', b: 'T02', text: 'The Tortoise draws each time it is hurt and lives; Mending Mist puts 4 health back so it can be hurt again.', turns: 2 },
+  { a: 'T18', b: 'T09', text: 'Mason gives the Tortoise +1/+2: a 3/8 Guard that draws whenever something attacks into it.', turns: 2 },
   { a: 'K05', b: 'K10', text: 'Three Wicklings one turn, the Gong the next: +2 attack each and a card. They cannot attack the turn they arrive, so this takes two turns.', turns: 2 },
   { a: 'N03', b: 'N22', text: 'Two Wicklings, then the Muster makes every minion you have +2/+2 for good.' },
   { a: 'N04', b: 'N06', text: 'Play the Runner one turn and Chalk it the next: a 3/3 that still has its Shell.', turns: 2 },

@@ -48,6 +48,8 @@ const common = [
   minion('N28', 'Tuning Crab', 2, 1, 3, 'Resound: Gain +1/+1.', { resound: [{ op: 'buff', who: 'self', atk: 1, hp: 1 }] }),
   // Round 13: Vigil. `vigil` ops run at the end of the owner's turn if the minion did not attack that turn.
   minion('N29', 'Nightlamp Heron', 3, 2, 4, 'Vigil: Gain 2 armor.', { vigil: [{ op: 'armor', n: 2 }] }),
+  // Round 14: Grit. `grit` ops run each time the minion takes damage and survives.
+  minion('N30', 'Flint Urchin', 2, 1, 4, 'Grit: Gain +2 attack.', { grit: [{ op: 'buff', who: 'self', atk: 2, hp: 0 }] }),
 ];
 
 const kiln = [
@@ -68,6 +70,7 @@ const kiln = [
   minion('K15', 'Slag Drummer', 4, 4, 3, 'Flotilla: Deal 1 damage to all enemy minions.', { flotilla: [D(1, 'allEnemyMinions')] }),
   minion('K16', 'Anvil Chorister', 3, 2, 4, 'Resound: Deal 1 damage to the enemy hero.', { resound: [D(1, 'enemyHero')] }),
   minion('K17', 'Banked Salamander', 3, 1, 4, 'Vigil: Gain +2 attack.', { vigil: [{ op: 'buff', who: 'self', atk: 2, hp: 0 }] }),
+  minion('K18', 'Clinker Boar', 4, 3, 5, 'Grit: Deal 2 damage to the enemy hero.', { grit: [D(2, 'enemyHero')] }),
 ];
 
 const tide = [
@@ -88,6 +91,7 @@ const tide = [
   minion('T15', 'Tidewall Cantor', 4, 3, 4, 'Flotilla: Give your other minions Shell.', { flotilla: [{ op: 'grant', who: 'otherFriendly', kw: ['shell'] }] }),
   minion('T16', 'Reed Piper', 3, 2, 4, 'Resound: Summon a Wickling.', { resound: [SUMMON(1)] }),
   minion('T17', 'Stillwater Scribe', 4, 2, 4, 'Vigil: Draw one.', { vigil: [DRAW(1)] }),
+  minion('T18', 'Saltback Tortoise', 4, 2, 6, 'Guard. Grit: Draw one.', { kw: ['guard'], grit: [DRAW(1)] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -216,6 +220,17 @@ export const RECIPES = Object.freeze({
     blurb: 'Stillwater Scribe draws and Nightlamp Heron adds 2 armor at the end of every turn they stand still. Put Tidal Locksmith, Anchor Pup and Mooring Ox in front, answer with Sluice Gate and the Writ, and let the Whale and Cathedral Ray close. The watchers do nothing if they are the ones who must fight.',
     cards: twice('T17 N29 T03 N10 N15 T05 T08 T10 N08 N05 N21 T11'),
   },
+  // Round 14: the two Grit lists. Measured 54% each in the eighteen-list matrix (docs/progress.md, round 14).
+  'recipe-iva-clinker': {
+    id: 'recipe-iva-clinker', keeper: 'iva', name: 'Clinker Line', style: 'Kiln grit',
+    blurb: 'Clinker Boar deals 2 to the enemy hero and Flint Urchin gains +2 attack each time they are hurt and live. Stand them behind Knotmouse, Anchor Pup and Mooring Ox, then pour Kiln Spill over the whole table: their small minions die, yours pay. Count health first; a Grit minion that dies pays nothing.',
+    cards: twice('K18 N30 K08 N01 N10 K03 K04 K09 N08 K12 N15 N21'),
+  },
+  'recipe-oru-saltback': {
+    id: 'recipe-oru-saltback', keeper: 'oru', name: 'Saltback Wall', style: 'Tide grit',
+    blurb: 'Saltback Tortoise is a Guard that draws each time it is hurt and lives, and Flint Urchin grows with every blow. Add health with Sailmaker\'s Chalk and Moonpool Mason, put it back with Mending Mist and Catch Rain, and they can be hit again and again. Sluice Gate and the Writ answer what will not attack into the wall.',
+    cards: twice('T18 N30 T02 N04 T03 T09 T08 T05 T11 T10 N10 N05'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -228,6 +243,7 @@ export const KEYWORDS = Object.freeze({
   salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
   slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
   resound: { name: 'Resound', text: 'Happens each time you play a spell while this minion is in play. Minion first, then your spells.' },
+  grit: { name: 'Grit', text: 'Happens each time this minion takes damage and survives. A broken Shell is not damage. Heal it and it can be hurt again.' },
   vigil: { name: 'Vigil', text: 'Happens at the end of your turn if this minion did not attack this turn. That includes the turn it is played. Attack, or keep the watch.' },
   flotilla: { name: 'Flotilla', text: 'A bonus you get if you already have three or more minions in play. Build the row first, then this card.' },
 });

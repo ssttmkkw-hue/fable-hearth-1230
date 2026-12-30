@@ -11,7 +11,7 @@ const problems = [], notes = {};
 const check = (ok, msg) => { if (!ok) problems.push(msg); };
 const TOUCH = +W < 900;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
-for (const [id, seed] of [['recipe-iva-bell', 41], ['recipe-oru-choir', 52], ['recipe-iva-parade', 63], ['recipe-oru-fleet', 74], ['recipe-iva-anvil', 85], ['recipe-oru-reed', 96], ['recipe-iva-banked', 107], ['recipe-oru-still', 118]].filter((x) => !only || x[0].includes(only))) {
+for (const [id, seed] of [['recipe-iva-bell', 41], ['recipe-oru-choir', 52], ['recipe-iva-parade', 63], ['recipe-oru-fleet', 74], ['recipe-iva-anvil', 85], ['recipe-oru-reed', 96], ['recipe-iva-banked', 107], ['recipe-oru-still', 118], ['recipe-iva-clinker', 129], ['recipe-oru-saltback', 140]].filter((x) => !only || x[0].includes(only))) {
   const page = await browser.newPage();
   await page.setViewport({ width: +W, height: +H, deviceScaleFactor: 1, hasTouch: TOUCH, isMobile: TOUCH });
   page.on('pageerror', (e) => problems.push(`${id} pageerror: ${e.message}`));
@@ -51,7 +51,7 @@ for (const [id, seed] of [['recipe-iva-bell', 41], ['recipe-oru-choir', 52], ['r
   const out = await page.evaluate(() => ({ title: (document.querySelector('.result h2') || {}).textContent, turn: window.__wh.state.turn, winner: window.__wh.state.winner, deck: window.__wh.state.players[0].deckName,
     slip: window.__wh.log.filter((e) => /^Slipstream:/.test(e.text)).length, flot: window.__wh.log.filter((e) => /^Flotilla:/.test(e.text)).length, lines: window.__wh.log.length, stray: document.querySelectorAll('.pt, .slip-ribbon, .flot-flags').length, scroll: document.documentElement.scrollWidth > innerWidth + 1 }));
   check(over && ['Victory', 'Defeat', 'Draw'].includes(out.title), `${id}: the duel reaches a result: ${JSON.stringify(out)}`);
-  check(/Bellstorm|Rainwake Choir|Lantern Parade|Pennant Fleet|Anvil Chorus|Reedsong|Banked Fire|Still Water/.test(out.deck), `${id}: the recipe was the player's deck: ${out.deck}`);
+  check(/Bellstorm|Rainwake Choir|Lantern Parade|Pennant Fleet|Anvil Chorus|Reedsong|Banked Fire|Still Water|Clinker Line|Saltback Wall/.test(out.deck), `${id}: the recipe was the player's deck: ${out.deck}`);
   check(!out.scroll, `${id}: no sideways scroll`);
   notes[id] = { ...out, myTurns: turns, actions: acts };
   await page.close();

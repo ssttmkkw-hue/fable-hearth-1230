@@ -148,6 +148,18 @@ export const PUZZLES = Object.freeze([
     solution: [{ play: 'N29' }],
     trap: [{ attack: 'f0', target: 'e2' }, { attack: 'f1', target: 'e2' }, { play: 'N29' }],
   },
+  // Round 14: three keywords on one spell. Kiln Spill hurts the Boar (Grit), is heard by the Chorister (Resound)
+  // and opens the way for the Soloist (Slipstream); the order of the two cards in hand is the whole puzzle.
+  {
+    id: 'struck-thrice', title: 'Struck Thrice', level: 3, goal: 'win',
+    brief: 'Defeat Oru this turn. He has 10 health behind a Knotmouse.',
+    hint: 'Kiln Spill hurts your own minions too. Clinker Boar pays when it is hurt and lives, Anvil Chorister answers every spell, and Furnace Soloist wants a spell played before her. One spell can do all three.',
+    keepers: ['iva', 'oru'], mana: 6,
+    me: { hand: ['K08', 'K14'], board: ['K18', 'K16'] },
+    foe: { hero: { hp: 10 }, board: ['N01'] },
+    solution: [{ play: 'K08' }, { play: 'K14' }, { attack: 'f0', target: 'eh' }, { attack: 'f1', target: 'eh' }],
+    trap: [{ play: 'K14' }, { play: 'K08' }, { attack: 'f0', target: 'eh' }, { attack: 'f1', target: 'eh' }],
+  },
 ]);
 export const PUZZLE_IDS = Object.freeze(PUZZLES.map((p) => p.id));
 export const puzzleById = (id) => PUZZLES.find((p) => p.id === id) || null;

@@ -1094,3 +1094,37 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .ll-rays.crew-tide { background: repeating-conic-gradient(from 0deg, #b8fff4cc 0 7deg, transparent 7deg 30deg); }
 @keyframes ll-rays { 0% { transform: rotate(0) scale(.3); opacity: 0; } 30% { opacity: 1; } 100% { transform: rotate(70deg) scale(1.35); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .token.vig-on .t-vig i, .token.watching, .btn.end.vig::before, .chip.drawn, .card.in-hand.arrived::after { animation: none; } .card.in-hand.arrived::after { display: none; } }
+
+/* ---------- Round 14: Grit, Shell shatter, fatigue ash ---------- */
+/* On a Grit minion: three ember-red scratch marks on the top edge. Ember-red is used by no other keyword marker. */
+.t-grit { position: absolute; left: 50%; top: -8%; width: 40%; height: 24%; translate: -50% 0; pointer-events: none; z-index: 3; filter: drop-shadow(0 1px 2px #000c); border-radius: 40%; background: #2a1210; border: 1.5px solid #120706; }
+.t-grit::before, .t-grit::after, .t-grit i { content: ""; position: absolute; top: 14%; bottom: 14%; width: 13%; border-radius: 40% 40% 60% 60%; background: linear-gradient(#fff1e8, #ff8a5c 45%, #e8442e); transform: skewX(-22deg); box-shadow: 0 0 5px #ff5a3c; }
+.t-grit::before { left: 20%; } .t-grit i { left: 43.5%; } .t-grit::after { left: 67%; }
+.token.bracing { animation: grit-brace .5s ease-out; }
+.token.bracing .t-frame { box-shadow: 0 0 0 3px #ff8a5c, 0 0 20px #e8442e; }
+.token.bracing .t-grit { animation: grit-mark .5s ease-out; }
+@keyframes grit-brace { 0% { transform: translateX(0) scale(1); } 15% { transform: translateX(-4px) scale(.96); } 32% { transform: translateX(4px) scale(1.06); } 50% { transform: translateX(-2px) scale(1.04); } 100% { transform: translateX(0) scale(1); } }
+@keyframes grit-mark { 30% { scale: 1.5; filter: drop-shadow(0 0 6px #ff5a3c) brightness(1.4); } }
+.grit-star { position: fixed; width: var(--w, 70px); height: var(--w, 70px); margin: calc(var(--w, 70px) * -.5) 0 0 calc(var(--w, 70px) * -.5); pointer-events: none; z-index: 6; }
+.grit-star b { position: absolute; inset: 0; clip-path: polygon(50% 0, 58% 34%, 85% 15%, 66% 42%, 100% 50%, 66% 58%, 85% 85%, 58% 66%, 50% 100%, 42% 66%, 15% 85%, 34% 58%, 0 50%, 34% 42%, 15% 15%, 42% 34%); }
+.grit-star b:first-child { background: radial-gradient(circle, #fff 0 18%, #ffd0b0 34%, #ff6a3c 62%, #e8442e00 78%); animation: grit-star var(--ms, 440ms) ease-out both; }
+.grit-star b:last-child { background: radial-gradient(circle, transparent 0 30%, #ffb38a 46%, transparent 70%); animation: grit-star2 var(--ms, 440ms) ease-out both; }
+@keyframes grit-star { 0% { transform: scale(.2) rotate(-20deg); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.25) rotate(14deg); opacity: 0; } }
+@keyframes grit-star2 { 0% { transform: scale(.3) rotate(22deg); opacity: 0; } 40% { opacity: .9; } 100% { transform: scale(1.7) rotate(50deg); opacity: 0; } }
+.pop.kw-grit { background: linear-gradient(100deg, #fff3ec, #ffb08c 55%, #f0563a); border-color: #5a140a; }
+.grit-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px solid #ff8a5c88; color: #ffe6da; background: #6b1d1044; }
+/* Shell breaking: the dome flashes and widens while its facets fly apart. */
+.shell-dome { position: fixed; width: var(--w, 60px); height: var(--w, 60px); margin: calc(var(--w, 60px) * -.5) 0 0 calc(var(--w, 60px) * -.5); border-radius: 50%; pointer-events: none; z-index: 5; border: 2px solid #eaffff; background: radial-gradient(circle at 34% 28%, #ffffffcc 0 10%, #bff5ff55 34%, #5fd6ff22 62%, transparent 72%), repeating-conic-gradient(from 12deg, #ffffff55 0 2deg, transparent 2deg 40deg); box-shadow: 0 0 14px #9fefff, inset 0 0 12px #9fefff88; animation: shell-dome 420ms ease-out both; }
+@keyframes shell-dome { 0% { transform: scale(.85); opacity: 0; } 18% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(1.55); opacity: 0; } }
+.shell-frag { position: fixed; width: 11px; height: 14px; pointer-events: none; z-index: 6; background: linear-gradient(150deg, #fff, #bff5ff 45%, #5fd6ff); clip-path: polygon(50% 0, 100% 100%, 0 80%); filter: drop-shadow(0 0 3px #9fefff); }
+.shell-frag.v1 { width: 8px; height: 10px; clip-path: polygon(0 0, 100% 30%, 60% 100%); }
+.shell-frag.v2 { width: 13px; height: 9px; clip-path: polygon(10% 0, 100% 40%, 0 100%); background: linear-gradient(150deg, #fff, #e3fbff 50%, #9fefff); }
+.ring.shellring { border: 2px solid #eaffff; box-shadow: 0 0 12px #9fefff, inset 0 0 8px #9fefff88; --to: 5; }
+/* Fatigue: the empty deck shudders and ash drifts down over the keeper. */
+.chip.hollow, #my-deck.hollow, #opp-deck.hollow { animation: deck-hollow .5s ease-out; }
+@keyframes deck-hollow { 0% { transform: translateX(0); box-shadow: 0 0 0 0 #b9a0ff; } 15% { transform: translateX(-3px) rotate(-2deg); } 30% { transform: translateX(3px) rotate(2deg); box-shadow: 0 0 0 4px #b9a0ff88, 0 0 16px #7a5cff; } 45% { transform: translateX(-2px); } 100% { transform: translateX(0); box-shadow: 0 0 0 9px #b9a0ff00; } }
+.spark.ashf { width: 6px; height: 6px; border-radius: 40% 60% 50% 50%; background: linear-gradient(135deg, #d8c8ff, #5a4a7a); }
+.ash-flake { position: fixed; width: 7px; height: 5px; pointer-events: none; z-index: 6; border-radius: 60% 40% 55% 45%; background: linear-gradient(135deg, #e6dcff, #6f5f96 70%); filter: drop-shadow(0 0 3px #7a5cff); }
+.ash-flake:nth-child(3n) { width: 5px; height: 4px; background: #a79bc8; }
+.ring.ashring { border: 3px solid #b9a0ff; box-shadow: 0 0 14px #7a5cff, inset 0 0 10px #7a5cff88; --to: 6; }
+@media (prefers-reduced-motion: reduce) { .token.bracing, .token.bracing .t-grit, .chip.hollow, #my-deck.hollow, #opp-deck.hollow { animation: none; } }

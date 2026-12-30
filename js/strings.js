@@ -86,10 +86,11 @@ export const T = {
   railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
   manaSpent: (n) => `−${n} mana`,
   fatiguePop: (n) => `Fatigue ${n}`,
-  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready', flotilla: 'Flotilla', flotReady: 'Flotilla ready', resound: 'Resound', vigil: 'Vigil' },
+  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready', flotilla: 'Flotilla', flotReady: 'Flotilla ready', resound: 'Resound', vigil: 'Vigil', grit: 'Grit' },
   flotOn: 'Flotilla is active: you have three or more minions in play, so this card gets its bonus.',
   flotOff: 'Flotilla is not active: you have fewer than three minions in play. The card still works without its bonus.',
   resNote: (n) => `Resound: ${n === 1 ? 'one of your minions' : n + ' of your minions'} will answer this spell when you play it.`,
+  gritNote: (hp) => `Grit: it pays each time it takes damage and lives. With ${hp} health, a blow of ${hp > 1 ? hp - 1 + ' or less' : 'any size is too much and nothing'} sets it off.`,
   vigOn: 'Vigil is lit: this minion has not attacked this turn. End the turn without attacking and it pays.',
   vigOff: 'Vigil is dark: this minion attacked this turn, so it pays nothing when the turn ends.',
   vigFoe: 'Vigil: it pays at the end of each enemy turn in which it does not attack.',
@@ -102,7 +103,7 @@ export const T = {
   slipLabel: { on: 'Slipstream active.', off: 'Slipstream not active.' },
   combos: 'Combos',
   comboAdd: 'Add',
-  comboNone: 'No two-card combinations found yet. Salvage, Slipstream, Flotilla, Resound and Vigil cards are a good place to start.',
+  comboNone: 'No two-card combinations found yet. Salvage, Slipstream, Flotilla, Resound, Vigil and Grit cards are a good place to start.',
   salvageOn: 'Salvage is active: one of your minions died this turn, so this card gets its bonus.',
   salvageOff: 'Salvage is not active: none of your minions has died this turn. The card still works without its bonus.',
   salvageLabel: { on: 'Salvage active.', off: 'Salvage not active.' },
@@ -149,7 +150,7 @@ export const T = {
     value: 'Card draw, healing and minions that leave something behind. Outlast the other hand.',
     mixed: 'A bit of everything. Flexible, with no single plan to lean on.',
   },
-  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards', slipstream: 'Slipstream cards', cheapSpell: 'Cheap spells', flotilla: 'Flotilla cards', resound: 'Resound minions', vigil: 'Vigil minions' },
+  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards', slipstream: 'Slipstream cards', cheapSpell: 'Cheap spells', flotilla: 'Flotilla cards', resound: 'Resound minions', vigil: 'Vigil minions', grit: 'Grit minions' },
   avgCost: (n) => `Average cost ${n.toFixed(1)}`,
   adviceText: {
     tooFew: () => 'Add at least 10 cards and advice will appear here.',
@@ -179,6 +180,9 @@ export const T = {
     vigThin: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} only while standing still, and this list has few Guards (${n.n}) to stand behind. Without them the other side simply attacks the watchers.`,
     vigPlan: (n) => `Vigil plan: ${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} at the end of every turn spent not attacking. Keep ${n.names.length > 1 ? 'them' : 'it'} behind ${listAnd(n.guards, 'or')} and let the other minions do the fighting.`,
     vigAdd: () => 'This list sits behind many Guards. Vigil minions pay you for waiting: every turn they do not attack, they give armor, cards or attack.',
+    gritThin: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} each time ${n.names.length > 1 ? 'they are' : 'it is'} hurt and ${n.names.length > 1 ? 'live' : 'lives'}, and this list has little (${n.n}) to add health, put it back or deal the blow yourself.`,
+    gritPlan: (n) => `Grit plan: ${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} for every blow survived. ${listAnd(n.tends)} ${n.tends.length > 1 ? 'keep' : 'keeps'} that going${n.spill ? '; Kiln Spill hurts your own row on purpose, so count health before you cast it' : ''}.`,
+    gritAdd: () => 'This list already mends, toughens or hurts its own minions. Grit minions pay each time they take damage and live.',
     flotAdd: () => 'This list fills its row with summoned minions. Flotilla cards pay you for that: play them when three minions are already down.',
     reach: () => 'Expensive finishers need time. Add Guards or healing to reach them.',
     sound: () => 'No obvious gaps. Play a few duels and adjust from what you see.',
@@ -320,7 +324,7 @@ export const ADD_REASONS = {
   crew: 'This card belongs to the other crew.',
   generated: 'Generated cards cannot be collected.',
 };
-export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage', slipstream: 'Slipstream', flotilla: 'Flotilla', resound: 'Resound', vigil: 'Vigil' };
+export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage', slipstream: 'Slipstream', flotilla: 'Flotilla', resound: 'Resound', vigil: 'Vigil', grit: 'Grit' };
 
 const REASONS = {
   mana: 'Not enough mana.',
@@ -381,6 +385,7 @@ export function describe(ev, me, nameOf) {
     case 'salvage': return `Salvage: ${card(ev.card)} gets its bonus (${whose(ev.pl) === 'your' ? 'one of your minions' : 'an enemy minion'} died this turn).`;
     case 'slipstream': return `Slipstream: ${card(ev.card)} gets its bonus (${ev.pl === me ? 'you' : 'the opponent'} played a spell earlier this turn).`;
     case 'resound': return `Resound: ${card(ev.card)} answers ${card(ev.by)}.`;
+    case 'grit': return `Grit: ${card(ev.card)} took damage and is still standing.`;
     case 'vigil': return `Vigil: ${card(ev.card)} did not attack this turn and keeps its watch.`;
     case 'flotilla': return `Flotilla: ${card(ev.card)} gets its bonus (${ev.pl === me ? 'you' : 'the opponent'} already had three or more minions in play).`;
     case 'endTurn': return `${who(ev.pl)} end${ev.pl === me ? '' : 's'} the turn.`;

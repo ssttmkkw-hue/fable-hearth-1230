@@ -18,15 +18,15 @@ const cardIn = (s, pl, id) => s.players[pl].hand.find((c) => c.id === id).iid;
 const play = (s, id, extra = {}) => act(s, { type: 'play', card: cardIn(s, s.active, id), ...extra });
 const on = (s, pl, id) => s.players[pl].board.find((m) => m.id === id);
 
-test('flotilla: 63 designs, ten keywords, sixteen lists, three declarative cards', () => {
-  eq(COLLECTIBLE.length, 63);
-  eq(Object.keys(KEYWORDS).length, 10);
+test('flotilla: 66 designs, eleven keywords, eighteen lists, three declarative cards', () => {
+  eq(COLLECTIBLE.length, 66);
+  eq(Object.keys(KEYWORDS).length, 11);
   eq(FLOTILLA_SIZE, 3);
   assert.match(KEYWORDS.flotilla.text, /three or more minions/);
   for (const id of ['N27', 'K15', 'T15']) assert.ok(Array.isArray(CARDS[id].flotilla) && CARDS[id].flotilla.length, id);
   eq(CARDS.N27.crew, 'common'); eq(CARDS.K15.crew, 'kiln'); eq(CARDS.T15.crew, 'tide');
   assert.deepEqual(D.keywordsOf(CARDS.N27), ['flotilla']);
-  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 16);
+  eq(Object.keys(PRESETS).length + Object.keys(RECIPES).length, 18);
   assert.ok(T.kwPop.flotilla && T.kwPop.flotReady && T.flotOn && T.flotOff && T.chain(3).includes('3'));
 });
 
@@ -128,8 +128,8 @@ for (const level of ['standard', 'expert']) {
 }
 
 // ---------- challenges ----------
-test('challenges: thirteen, and the three new ones turn on the order of the same cards', () => {
-  eq(PUZZLES.length, 13);
+test('challenges: fourteen, and the three new ones turn on the order of the same cards', () => {
+  eq(PUZZLES.length, 14);
   for (const id of ['wreck-and-rebuild', 'second-voice', 'full-sail']) {
     const p = puzzleById(id);
     assert.ok(p, id);

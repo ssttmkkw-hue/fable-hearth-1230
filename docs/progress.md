@@ -932,3 +932,63 @@ Source: no new Codex review was in `docs/` at the start of this round; the newes
 ### Next concrete task
 
 Round 14 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger, Quick Hands and Anvil Chorus up), add a challenge that chains two keywords, teach the bot to hold a conditional card when its partner is one turn away, and give Shell breaks and fatigue the level of effect that draws, heals and Last Lights now have.
+
+---
+
+## Round 14 of 17 · No review prompt left: player feedback of 2026-12-31 (Grit, Shell, fatigue and armor effects, a three-keyword challenge) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` (more visual and particle effects; more decks, keywords, archetypes, synergies and combos) and the round 13 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Grit in the engine** (`js/engine.js`): a minion's `grit` op list runs each time it takes damage and survives. The blow is settled first: the dead are cleared and their Last Lights queued, then every hurt survivor answers once, active side first, left to right. A broken Shell is not damage, a blow of 0 is not damage, a minion that dies pays nothing, and one that has left play by its moment does nothing. Each separate blow counts, so healing or added health lets it pay again. A `grit` event is emitted before its effect. It is the first keyword the other side can set off, and the first that makes a player want to damage their own row. No card ID appears in the engine.
+- **Three collectible cards** (`js/cards.js`), 66 designs plus the two generated ones:
+  - N30 Flint Urchin, common, 2 mana 1/4. Grit: Gain +2 attack.
+  - K18 Clinker Boar, Kiln, 4 mana 3/5. Grit: Deal 2 damage to the enemy hero.
+  - T18 Saltback Tortoise, Tide, 4 mana 2/6. Guard. Grit: Draw one.
+  Each has its own SVG scene in `js/art.js` (a spined urchin throwing sparks; a boar with glowing cracks; a tortoise with barnacles on its shell).
+- **On the table** (`js/ui.js`, `css/style.css`): a Grit minion wears three ember-red scratch marks on its top edge. When it pays, the minion braces (a short shake and an ember rim), a jagged spark-star is struck off it, chips fly, the keyword label rises and the ledger gets a line ("Grit: Clinker Boar took damage and is still standing."). The inspection sheet and the side rail say how hard a blow it can take ("With 5 health, a blow of 4 or less sets it off"). Ember-red is used by no other keyword marker.
+- **Shell breaking**: the dome flashes and widens, nine facets fly apart and fall, a pale ring opens and Tide droplets scatter, on top of the existing shards and label.
+- **Fatigue**: the empty deck chip shudders and coughs ash, and when the knock lands a violet ring opens on the keeper while ash flakes drift down, more of them for a harder hit.
+- **Armor taking a hit**: a steel ring and a few brass streaks off the keeper.
+- All of the above is decoration started and forgotten in one call; reduced motion keeps the marks, labels and ledger lines and drops the star, dome, facets, ash and particles.
+- **Challenge** (`js/puzzles.js`), fourteen in all: Struck Thrice (win). One Kiln Spill hurts the Boar (Grit, 2), is heard by the Chorister (Resound, 1), kills the Knotmouse in the way and switches on the Soloist (Slipstream, 2); with the two attacks that is exactly 10. The trap plays the Soloist first and ends 2 short. This is the challenge that chains several keywords, asked for in the round 12 and 13 handoffs. The test walks every line of the turn and finds no win that plays the Soloist before the Spill.
+- **Two sample lists**, eighteen in all: Clinker Line (Kiln grit) and Saltback Wall (Tide grit). Both can be played, copied and chosen for the opponent.
+- **Deck advice** (`js/insight.js`): a `grit` role; `gritPlan` when a list with Grit minions has two or more cards that mend a minion, add health to it or hurt the whole table, `gritThin` with cards to add when it does not, `gritAdd` for a list with four or more such cards and no Grit. Five hand-written Grit combos.
+- **Search and help**: "grit" works in the collection search and the keyword filter; the help sheet lists eleven keywords from the same table.
+- **Opponent** (`js/ai.js`): a Grit minion is worth 0.4 plus 0.15 per point of health (up to 6) more to either side's evaluation. The search plays the real rules, so the bot sees what an attack into a Grit minion will cost and what its own Kiln Spill will pay.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- Kiln drafts, one list against the sixteen earlier lists, 14 games a cell: with Furnace Courier and Mooring Ox 43.7%; with Anvil Chorister and Quick Temper 25.9%; a Slow Forge shell (Chart Diver, Ash Sail Barge) 69.2% and 67.9%; shipped with Bellows Moth, Mooring Ox and Copperback Whale: 56.2%.
+- Tide drafts, 14 games a cell: with Mooring Ox and Dew Collector 57.1%; shipped with Chalk and Ferry Beetle: 53.6%.
+- `node tests/sim-archetypes.mjs 20` (eighteen lists, 20 games a cell, 0 failures, 165 s): overall Festival Rush 54.1, Long Watch 57.1, Quick Hands 43.5, Slow Forge 61.8, Deep Ledger 42.9, Glass Tide 50.6, Ash Exchange 48.5, Wrecklight Watch 50.6, Bellstorm 35.9, Rainwake Choir 47.4, Lantern Parade 42.1, Pennant Fleet 52.6, Anvil Chorus 42.1, Reedsong 57.9, Banked Fire 53.2, Still Water 52.1, **Clinker Line 54.1, Saltback Wall 53.5**. Median 25.7 turns, first seat 53.0%, 8.6% of games end by fatigue. Twenty games a cell is noisy (roughly ±11 points a cell).
+- Extreme cells for the new lists at that sample: Clinker Line 10% against Still Water and 75% against Lantern Parade; Saltback Wall 30% against Quick Hands and Glass Tide, 80% against Deep Ledger and 85% against Lantern Parade.
+
+### Tests run and observed results
+
+- `npm test`: **257 passed, 0 failed** (was 243). New file `tests/grit.test.mjs`, 14 tests: counts, the order of events for a blow survived, attacking into a minion, a dead minion paying nothing, a Shell and a blow of 0 not counting, Kiln Spill setting off both rows in order after the dead are cleared, repeated blows and healing, a Boar's Grit ending the duel, a Tortoise drawing into fatigue, two bot fixtures (it does not attack a Boar when the 2 damage would kill its own keeper; it casts Kiln Spill over its own Boars for lethal), the challenge against every line of the turn, the two lists, the advice and twenty bot duels. Older files had their counts updated (66 designs, 30 commons, 18 a crew, eleven keywords, eighteen lists, sixteen recipes, fourteen challenges).
+- New `tests/grit-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers the marks on the two Grit minions and not on a plain one, the inspection note, a Kiln Spill that sets off two Grit minions (two labels, two spark-stars, two ledger lines, 2 damage to the keeper, the Urchin at 3/2) and breaks a Shell (one dome, a ring, six or more facets), fatigue from an empty deck (ash from the chip, the violet ring, nine or more flakes, the ring on the armor), cleanup, the same again with reduced motion (none of the decoration), the two recipes, art and bold keyword, the advice and Combos, search and filter, the full card, and Struck Thrice failed by the trap and solved by the solution through the page.
+- Regressions at 390×844, **0 problems**: `vigil-browser`, `resound-browser`, `flotilla-browser`, `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `table-browser`, `presentation-browser`; `browser` (a full match per starter) at 1440×900. `recipe-duel-browser` played full duels through the page with Clinker Line and Saltback Wall: both reached the result sheet.
+- First-run failures and what they were:
+  - `decks-browser`: one stale expectation (a search for "GUARD" now also finds Saltback Tortoise: 11 cards, not 10). Updated, passed.
+  - `presentation-browser`: the frame-pacing check at 4× CPU throttle failed twice (p95 133 ms, then 50 ms) while the host's load average was 16 to 22. To separate the change from the host, the same check was run against the previous commit from a second local server, alternating: the previous commit failed the same way under that load (p95 50 ms) and passed once the load fell (p95 16.8 ms); the current code then passed alone with the load near 3 to 7 (p95 16.8 ms, 9 of 714 frames over 33 ms). One run of the current code in that alternation printed output that was not the usual report and was not looked into. So there is no measured slowdown from this round, but the check was only passed once on the new code.
+- Looked at by eye at 390×844: the row with the scratch marks; contact sheets of frames taken during a Kiln Spill (the Shell dome and facets, the spark-star and "Grit" label on the Boar and then the Urchin) and during a fatigue hit (the violet ring and flakes on the keeper); the Saltback Tortoise sheet; the collection search.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- The two Grit lists are near 54% overall but have lopsided cells (see above). Not tuned further.
+- Grit is the first keyword the opponent triggers. Nothing warns a player before an attack that will set off an enemy Grit minion; the marks and the inspection note are the only cues.
+- The bot gives a Grit minion a flat bonus and otherwise relies on its search; it does not plan to keep one healed, and it still does not hold Flotilla, Slipstream, Salvage or Resound cards for a better turn.
+- Saltback Tortoise is a 2/6 Guard that draws when hit; with Oru's power it can draw several times. Judged only by bot results (633 plays in the matrix, list at 53.5%).
+- The Combos panel still describes two-card plays only; the three-card line in Struck Thrice is taught by the challenge, not by the advice.
+- Carried over, not addressed again this round: Slow Forge is the strongest list (62%) and Bellstorm the weakest (36%); Deep Ledger, Quick Hands, Anvil Chorus and Lantern Parade sit near 42 to 43%; Squall Skiff is weak without its bonus; first-game tips do not mention the conditional keywords.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/grit-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows ten recipes; a seventh argument picks one by part of its ID (`clinker`, `saltback`).
+
+### Next concrete task
+
+Round 15 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger, Quick Hands, Anvil Chorus and Lantern Parade up) by changing lists rather than adding a twelfth keyword, show a cue before an attack that will set off an enemy Grit minion, teach the bot to hold a conditional card when its partner is one turn away, and give minion deaths and the result screen the level of effect the other moments now have.

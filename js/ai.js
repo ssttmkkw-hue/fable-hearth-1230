@@ -84,6 +84,8 @@ function minionValue(m) {
   if (def.resound) v += 1.2;
   // a Vigil minion pays again every turn it is left standing
   if (def.vigil) v += 1.0;
+  // a Grit minion pays for every blow it lives through: worth more the more health it has left
+  if (def.grit) v += 0.4 + Math.min(m.hp, 6) * 0.15;
   return v;
 }
 /** What a Vigil minion that has not attacked will add when this turn ends: the search stops before End Turn, so it is credited here. */
