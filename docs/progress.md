@@ -463,3 +463,51 @@ Source: `docs/评审-20261230-1806.md`, "Iteration 2 — V0.5". The review was w
 ### Next concrete task
 
 Review prompt 3 (V0.6, strategic depth and replayability), one part per iteration. Suggested order, most valuable first: (1) Casual, Standard and Expert opponents on the existing search (width, depth, reply pass and a seeded error rate), with a matchup-sheet choice and a simulation showing they differ; (2) six or more tactical puzzles on the standard engine with reset and hint; (3) the card audit with deck guidance in the editor (curve warnings, identity label, sample recipes) and the game-length question for the Tide starter; (4) at most two new mechanics, only if the audit shows a gap; (5) a Classic-mode prototype behind a switch.
+
+## Iteration 7 (round 7 of 17) · Review prompt 3 of 3 (V0.6: strategic depth and replayability) · 2026-12-31
+
+Source: `docs/评审-20261230-1806.md`, "Iteration 3 — V0.6". **Review prompt 3 is complete except Task C (new mechanics) and Task F (Classic mode), which were not built; see limits.** The newer review `docs/评审-20261231-0030.md` assumes this round delivers that prompt and holds the prompts for rounds 8, 9 and 10; round 8's prompt is next. (The plan now runs to round 17; that review's "round 10 is final" no longer applies.) The code for this round was written in an earlier session and saved as a work-in-progress commit; this session verified it end to end, measured it and wrote it up. `docs/player-feedback-1231.md`, named in the round's instructions, is not in the repository; the owner's summary of it (richer effects, deeper deck building with more keywords and archetypes) was used for the next-task list.
+
+### Completed
+
+- **Three opponent levels** (`js/ai.js`, matchup sheet → Opponent skill; stored in settings; `?level=` for tests). Casual looks two actions ahead, skips the reply check and (seeded) sometimes takes its second choice. Standard is the previous search, unchanged. Expert searches wider and deeper, searches the visible reply, discounts a row of small minions when the other crew can afford its sweep, and compares its best lines by short playouts against seeded guesses drawn from the crew's whole card pool. No level gets extra mana, cards, health or a look at the hidden hand (tests below).
+- **Eight challenges** (`js/puzzles.js`, home → Challenges): win this turn, clear the board, survive the reply. Each is an ordinary engine state played on the normal table with Reset and Hint; no puzzle-specific rules. Solved ones are stored. Not counted in the win/loss record.
+- **Four recipe lists** beside the two starters (`RECIPES` in `js/cards.js`; Decks → Recipes): Quick Hands (Kiln tempo), Slow Forge (Kiln control), Deep Ledger (Tide value), Glass Tide (Tide tempo). Immutable, playable as they are, selectable as an opponent, Copy and edit opens a copy.
+- **Deck advice** in the editor (`js/insight.js`): a style label (aggro, tempo, control, value, mixed) derived from card definitions, role counts, warnings (few early minions, too heavy, few bodies, no answers), synergy tips and tappable suggestions. Works on drafts of ten cards or more. No strength rating.
+- **Card audit** (`tests/sim-audit.mjs`): every card across random legal lists, win rate with and without it.
+- **One balance change**: N24 Skyvault Roc 8/8 dealing 2 → 7/7 dealing 1. Stable IDs and saved decks unaffected. The starters do not contain it, so the starter matchup is unchanged.
+
+### Measurements (this session, standard level unless stated, shared host)
+
+- `npm test`: **147 passed, 0 failed** (was 125). New in `tests/depth.test.mjs`: levels are legal, deterministic, blind to the hidden hand and never change the state outside `apply`; only casual misses a long lethal; every challenge is a legal state, is solved by its script, is not solved by its trap line, and survive goals hold against every level; recipes are legal and read as their label; advice fires on the lists it describes.
+- `node tests/sim.mjs 1000`: Kiln 44.3% / Tide 55.7%, median 30 turns, 187 fatigue endings, 0 illegal, 0 stalls. Identical to the round 6 baseline, as expected.
+- `node tests/sim-levels.mjs 150` (600 games per pairing, lists and seats cancelled out): **standard beats casual 85.8%, expert beats standard 58.7%, expert beats casual 88.4%**, 0 failures. Expert decision time in the page at 1440×900: median 9.5 ms, 95th percentile 42 ms, worst 62 ms.
+- `node tests/sim-archetypes.mjs 100` (six lists, 100 games per pair). Overall win % against the other five, before (Roc 8/8 dealing 2, same seeds, from a scratch copy) → after:
+
+  | List | Before | After |
+  |---|---:|---:|
+  | Slow Forge | 70.2 | 61.2 |
+  | Festival Rush | 58.4 | 59.8 |
+  | Quick Hands | 51.8 | 52.8 |
+  | Deep Ledger | 45.2 | 48.8 |
+  | Glass Tide | 38.4 | 39.8 |
+  | Long Watch | 36.0 | 37.6 |
+
+  Median turns across cells 25.4, first seat 57.1%, fatigue 9.2%, 0 failures. Worst cells after the change: Slow Forge 92 over Long Watch (was 100), 84 over Glass Tide (was 91); Quick Hands 82 over Glass Tide; Festival Rush 75 over Quick Hands; Deep Ledger mirror, first seat 86%.
+- `node tests/sim-custom.mjs 300`: 300 finished, Iva 166 / Oru 134, median 25 turns, 27 fatigue, all 48 designs played, 0 failures.
+- `node tests/sim-audit.mjs 2000`: top lift K09 Embercoil Lynx +11.2, N24 Skyvault Roc +10.1 (after the change), T11 +8.7, K11 +7.4, N23 +7.4; bottom K04 Spark Tongs −10.5, T02 Mending Mist −8.8, N04 −7.4, K02 −7.4, T04 −7.0. Random lists reward big bodies and punish situational cheap spells, so this ranks cards and does not price them.
+- `node tests/sim-matrix.mjs 400`: starter cross 44.8 / 55.3, Iva mirror median 17 turns, Oru mirror 35, 0 failures.
+- Browser, headless Chrome, 0 problems in every run listed: `depth-browser` (new; challenges, skill picker, a bot duel at each level, recipes, advice) at all five sizes; `browser`, `table-browser`, `decks-browser`, `lifecycle-browser`, `feel-browser`, `presentation-browser` at 390×844 and 1440×900. The first attempt at nine of these runs died before loading the page (Chrome refused the connection while the host load was about 25); each passed when run again serially.
+- Looked at by eye at 390×844: home with the Challenges button, the challenge list, a challenge on the table, the matchup sheet with the skill picker, the recipe shelf, the advice panel.
+
+### Known issues and limits
+
+- **No new mechanic or card was added** (prompt Task C) and **Classic mode was not prototyped** (Task F). The keyword set is still Guard, Surge, Shell, Arrival, Last Light.
+- The matrix is not balanced: the two Tide board lists (Long Watch 37.6, Glass Tide 39.8) lose heavily to Kiln lists with sweeps, Slow Forge over Long Watch is 92%, and the Deep Ledger mirror is decided by the first seat 86% of the time. The Roc is still the second-highest card in the audit.
+- Starter games are as long as before (median 30 turns, 18.7% fatigue).
+- The regression suites other than `depth-browser` were run at two of the five sizes this round, not all five.
+- Carried over: no person has played or listened to this build; touch is emulated; no screen-reader pass; frame timing only on a loaded shared host.
+
+### Next concrete task
+
+Round 8 prompt in `docs/评审-20261231-0030.md` (strategic integration, balance, deck identity): audit this round's systems together, shrink the worst matrix cells (Slow Forge against Tide, Deep Ledger mirror seat advantage) with at most 4 to 6 card or list changes, address the fatigue-heavy starter games, and extend deck advice. After the review prompts, the owner's feedback points to richer particle effects and more keywords, archetypes and combos.
