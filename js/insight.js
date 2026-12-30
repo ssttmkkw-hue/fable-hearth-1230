@@ -2,7 +2,7 @@
 // Everything is derived from the card definitions, so a changed card changes the advice.
 import { CARDS, KEEPERS } from './cards.js';
 
-const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || [])];
+const ops = (def) => [...(def.spell || []), ...(def.arrival || []), ...(def.lastLight || []), ...(def.salvage || []), ...(def.slipstream || [])];
 
 /** Role tags for one design. A card can hold several. */
 export function rolesOf(def) {
@@ -15,6 +15,9 @@ export function rolesOf(def) {
   if (def.kw.includes('shell')) r.add('shell');
   if (def.lastLight) r.add('lastLight');
   if (def.salvage) r.add('salvage');
+  if (def.slipstream) r.add('slipstream');
+  // a spell cheap enough to play before a Slipstream card in the same turn
+  if (def.type === 'spell' && def.cost <= 2) r.add('cheapSpell');
   // easy to lose on purpose the turn a Salvage card is played: attacks at once, costs little, or arrives in numbers
   if (def.type === 'minion' && (def.kw.includes('surge') || def.cost <= 2)) r.add('trader');
   if (dmg.some((o) => o.who === 'allEnemyMinions' || o.who === 'allMinions')) r.add('sweep');
@@ -28,7 +31,7 @@ export function rolesOf(def) {
   if (all.some((o) => (o.op === 'tempAtk' || o.op === 'buff' || o.op === 'grant') && o.who === 'target')) r.add('trick');
   return r;
 }
-export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader']);
+export const ROLE_KEYS = Object.freeze(['early', 'removal', 'sweep', 'draw', 'guard', 'sustain', 'burn', 'wide', 'rally', 'trick', 'surge', 'shell', 'lastLight', 'big', 'salvage', 'trader', 'slipstream', 'cheapSpell']);
 
 export const STYLE_KEYS = Object.freeze(['aggro', 'tempo', 'control', 'value', 'mixed']);
 
@@ -100,7 +103,93 @@ export function analyze(deck, size = 24) {
     if (enablers * k < 7) note('tip', 'salvageFew', { n: enablers, names: names(payoffs), cards: want(['N02', 'N12', crew === 'kiln' ? 'K06' : 'T07', 'N09']) });
     else note('good', 'salvagePlan', { names: names(payoffs), surge: names(mine.filter((id) => CARDS[id].kw.includes('surge'))), room: payoffs.includes('N25') });
   } else if (c('surge') >= 4 && c('trader') >= 9) note('tip', 'salvageAdd', { cards: want(['N25', crew === 'kiln' ? 'K13' : 'T13']) });
+  // --- Slipstream: the bonus needs a spell played earlier in the same turn ---
+  const slips = mine.filter((id) => CARDS[id].slipstream);
+  if (slips.length) {
+    const cheap = mine.filter((id) => rolesOf(CARDS[id]).has('cheapSpell'));
+    if (counts.cheapSpell * k < 6) note('tip', 'slipFew', { n: counts.cheapSpell, names: names(slips), cards: want(crew === 'kiln' ? ['K02', 'K04', 'N03', 'K13'] : ['N03', 'T05', 'N04', 'T04']) });
+    else note('good', 'slipPlan', { names: names(slips), spells: names(cheap) });
+  } else if (c('cheapSpell') >= 6) note('tip', 'slipAdd', { cards: want(['N26', crew === 'kiln' ? 'K14' : 'T14']) });
   if (c('big') >= 4 && c('sustain') + c('guard') < 3) note('tip', 'reach', { cards: want(crew === 'tide' ? ['T03', 'T06', 'N15'] : ['N10', 'N15']) });
   if (!out.notes.some((n) => n.kind === 'warn')) note('good', 'sound');
+  return out;
+}
+
+// ---------- combos ----------
+// Pairs worth pointing out, first card played first. `text` says what happens and under which
+// condition; the mana total is added from the definitions. Pairs not listed here are still found
+// from the definitions (any cheap spell before a Slipstream card, any Surge minion before a Salvage
+// card) and get a plainer sentence.
+const COMBOS = Object.freeze([
+  { a: 'N03', b: 'T14', text: 'Summon two Wicklings, then the Conductor gives them and the rest of your row +1/+1. Needs three free slots.' },
+  { a: 'K02', b: 'K14', text: 'Buff a friendly attacker by 3 for the turn, and the Soloist then deals 2 to the enemy keeper. Needs a minion already on your row.' },
+  { a: 'K13', b: 'K14', text: 'Remove a small enemy minion, then the Soloist deals 2 to the enemy keeper. If one of your minions died earlier this turn, the Net also draws.' },
+  { a: 'K04', b: 'K14', text: 'Tongs for 2 and the Soloist for 2 more: 4 damage to the enemy keeper from hand, or clear a blocker first.' },
+  { a: 'K04', b: 'N26', text: 'Clear a small blocker or hit the keeper for 2, then the Skiff lands with a Shell.' },
+  { a: 'T05', b: 'N26', text: 'Gain 3 armor and draw a card, then the Skiff lands with a Shell.' },
+  { a: 'T04', b: 'T14', text: 'Shell and Guard on a key minion, then the Conductor gives your other minions +1/+1. Needs a minion already on your row.' },
+  { a: 'N04', b: 'T14', text: 'Chalk a survivor to +1/+2, then the Conductor adds +1/+1 to it and every other minion you have.' },
+  { a: 'T05', b: 'T14', text: 'Armor and a card first, then the Conductor gives your other minions +1/+1. Worth it with two or more minions out.' },
+  { a: 'N03', b: 'K14', text: 'Two Wicklings, then the Soloist deals 2 to the enemy keeper.' },
+  { a: 'N03', b: 'N26', text: 'Two Wicklings, then the Skiff lands with a Shell.' },
+  { a: 'N02', b: 'T13', text: 'If the Finch dies in a trade (Surge lets it attack a minion at once), the Keeper arrives as a 5/6 Guard.' },
+  { a: 'N02', b: 'N25', text: 'If the Finch dies in a trade, the Scavenger brings two Wicklings. Keep three slots free.' },
+  { a: 'N02', b: 'K13', text: 'If the Finch dies in a trade, Cinder Net deals its 2 damage and draws a card.' },
+  { a: 'N12', b: 'T13', text: 'If the Skater dies attacking a minion the turn it arrives, the Keeper lands as a 5/6 Guard.' },
+  { a: 'N12', b: 'N25', text: 'If the Skater dies attacking a minion the turn it arrives, the Scavenger brings two Wicklings.' },
+  { a: 'K05', b: 'K10', text: 'Three Wicklings one turn, the Gong the next: +2 attack each and a card. They cannot attack the turn they arrive, so this takes two turns.', turns: 2 },
+  { a: 'N03', b: 'N22', text: 'Two Wicklings, then the Muster makes every minion you have +2/+2 for good.' },
+  { a: 'N04', b: 'N06', text: 'Play the Runner one turn and Chalk it the next: a 3/3 that still has its Shell.', turns: 2 },
+]);
+const NUM = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const bonusText = (def, key) => { const m = new RegExp(key + ': ([^.]*\\.)').exec(def.text); return m ? m[1] : ''; };
+
+/**
+ * Concrete pairs for the editor's Combos section. Returns up to `max` entries
+ * { have, ids: [first, second], cost, mana, text, add? }: `have` pairs are both in the list;
+ * otherwise `add` is the one card to bring in (allowed for the keeper, under two copies, never generated).
+ */
+export function combos(deck, max = 3) {
+  const has = (id) => (deck.cards && deck.cards[id]) || 0;
+  const crew = KEEPERS[deck.keeper] ? KEEPERS[deck.keeper].crew : 'kiln';
+  const ok = (id) => CARDS[id] && !CARDS[id].generated && (CARDS[id].crew === 'common' || CARDS[id].crew === crew);
+  const all = Object.keys(CARDS).filter(ok).sort();
+  const pairs = COMBOS.filter((c) => ok(c.a) && ok(c.b)).map((c) => ({ ...c }));
+  const listed = new Set(pairs.map((c) => c.a + c.b));
+  // derived from the definitions: every cheap spell enables every Slipstream card, every Surge minion every Salvage card
+  for (const b of all) {
+    const d = CARDS[b];
+    for (const a of all) {
+      if (a === b || listed.has(a + b)) continue;
+      const e = CARDS[a];
+      if (d.slipstream && e.type === 'spell' && e.cost <= 2) pairs.push({ a, b, text: `Play ${e.name} first and ${d.name} gets its Slipstream bonus: ${bonusText(d, 'Slipstream')}${e.target ? ` ${e.name} needs a legal target.` : ''}` });
+      else if (d.salvage && e.type === 'minion' && e.kw.includes('surge')) pairs.push({ a, b, text: `If ${e.name} dies attacking a minion the turn it arrives, ${d.name} gets its Salvage bonus: ${bonusText(d, 'Salvage')}` });
+    }
+  }
+  const out = [], used = new Map();
+  const push = (c, have, add) => {
+    const cost = CARDS[c.a].cost + CARDS[c.b].cost;
+    out.push({ have, ids: [c.a, c.b], cost, mana: `${NUM[cost] || cost} mana${c.turns ? ' over two turns' : ''}.`, text: c.text, ...(add ? { add } : {}) });
+    for (const id of [c.a, c.b]) used.set(id, (used.get(id) || 0) + 1);
+  };
+  const present = pairs.filter((c) => has(c.a) && has(c.b));
+  // first pass: a different payoff in every line; second pass fills what is left
+  for (const fresh of [true, false]) for (const c of present) {
+    if (out.length >= max) break;
+    if (out.some((o) => o.ids[0] === c.a && o.ids[1] === c.b)) continue;
+    if (fresh && (used.has(c.b) || used.has(c.a))) continue;
+    push(c, true);
+  }
+  // a conditional card with nothing in the list to switch it on comes first among the suggestions
+  const lonely = (c) => (has(c.b) && !present.some((x) => x.b === c.b) ? 0 : has(c.b) ? 1 : 2);
+  const missing = pairs.filter((c) => !!has(c.a) !== !!has(c.b)).sort((x, y) => lonely(x) - lonely(y));
+  const suggested = new Set();
+  for (const c of missing) {
+    if (out.length >= max) break;
+    const add = has(c.a) ? c.b : c.a, kept = has(c.a) ? c.a : c.b;
+    if (suggested.has(add) || suggested.has(kept) || (lonely(c) > 0 && used.has(kept))) continue;
+    suggested.add(add); suggested.add(kept);
+    push(c, false, add);
+  }
   return out;
 }

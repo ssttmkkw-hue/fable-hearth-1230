@@ -950,3 +950,33 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .salv-note.on { border: 1px solid #5fd9b8; color: #eafff6; background: #1c6b5b55; font-weight: 600; }
 .salv-note.on::before { content: "\2713  "; color: #7ff0d0; }
 @media (prefers-reduced-motion: reduce) { .card.salv-on .c-salv, .card.salv-wake { animation: none; } }
+
+/* ---------- Round 10: Slipstream ---------- */
+/* The marker on a Slipstream card in hand: a hollow diamond until you have played a spell this turn, then a lit one with a ribbon. */
+.c-slip { position: absolute; top: -.35em; right: -.35em; width: 1.5em; height: 1.5em; font-size: 1.15em; z-index: 3; display: grid; place-items: center; border-radius: .3em; rotate: 45deg; background: #171a33; border: .12em dashed #8f95b8; box-shadow: 0 .1em .3em #0009; pointer-events: none; }
+.c-slip i { width: .95em; height: .5em; rotate: -45deg; border-top: .16em solid #8f95b8; border-radius: 50%; translate: 0 .14em; }
+.card.slip-on .c-slip { background: radial-gradient(circle at 35% 30%, #ffffff, #9fc4ff 55%, #7a5cff); border: .12em solid #f2f6ff; box-shadow: 0 0 .7em #a9c8ff, 0 0 0 .14em #2a2f7a; animation: slip-beat 1.2s ease-in-out infinite; }
+.card.slip-on .c-slip i { border-top-color: #1b1f5e; }
+.card.in-hand.slip-on { box-shadow: 0 0 0 .16em #a9c8ff, 0 0 1em #8f9dffaa, 0 .3em .8em #000a; }
+.card.in-hand.slip-on.playable { box-shadow: 0 0 0 .18em #ffe27a, 0 0 0 .36em #9fb4ff, 0 0 1.3em #b9c8ffcc, 0 .3em .8em #000a; }
+.card.slip-wake { animation: slip-wake .7s ease-out; }
+@keyframes slip-beat { 50% { scale: 1.14; box-shadow: 0 0 1.1em #d5e2ff, 0 0 0 .14em #2a2f7a; } }
+@keyframes slip-wake { 30% { filter: brightness(1.5) saturate(1.2); translate: .35em -.4em; } 60% { translate: -.15em -.1em; } }
+.slip-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px dashed #8f95b8; color: #c9cde6; background: #ffffff0d; }
+.slip-note.on { border: 1px solid #9fb4ff; color: #f0f4ff; background: #3a3f9a55; font-weight: 600; }
+.slip-note.on::before { content: "\2713  "; color: #b9c8ff; }
+.pop.kw-slipstream { background: linear-gradient(100deg, #f4f7ff, #a9c8ff 55%, #b79cff); border-color: #2a2f7a; }
+.slip-ribbon { position: absolute; width: var(--w, 120px); height: calc(var(--w, 120px) * .46); margin: calc(var(--w, 120px) * -.23) 0 0 calc(var(--w, 120px) * -.5); border-radius: 50%; border-top: 3px solid #f2f6ff; rotate: -14deg; filter: drop-shadow(0 0 5px #9fb4ff) drop-shadow(0 0 10px #7a5cff); pointer-events: none; animation: slip-pass .5s cubic-bezier(.3, .1, .3, 1) forwards; }
+.slip-ribbon::after { content: ""; position: absolute; inset: 22% 6% -10% 6%; border-radius: 50%; border-top: 2px solid #a9c8ffcc; }
+@keyframes slip-pass { 0% { clip-path: inset(-20% 100% -20% -5%); opacity: .3; } 45% { clip-path: inset(-20% -5% -20% -5%); opacity: 1; } 100% { clip-path: inset(-20% -5% -20% 100%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card.slip-on .c-slip, .card.slip-wake { animation: none; } }
+/* Combos in the deck advice */
+.adv-h { margin: 9px 0 5px; font: 800 .66rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--brass-hi); }
+.adv-combos { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.adv-combos li { font-size: .8rem; line-height: 1.3; padding: 6px 8px; border-radius: 8px; background: #0005; border: 1px solid #ffffff22; display: grid; gap: 3px; }
+.adv-combos li.add { border-style: dashed; }
+.cb-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cb-pair i { font-style: normal; font-weight: 800; color: var(--brass-hi); }
+.cb-pair button { min-height: 30px; padding: 0 9px; border-radius: 99px; font: 700 .76rem var(--sans); color: #fff; background: #ffffff1c; border: 1px solid #ffffff4a; position: relative; }
+.cb-pair button::after { content: ""; position: absolute; inset: -6px -1px; }
+.cb-text b { color: #ffdf9e; }

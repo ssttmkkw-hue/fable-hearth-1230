@@ -288,7 +288,7 @@ function stateKey(s, pl, root) {
   const p = s.players[pl], o = s.players[other(pl)];
   const mk = (m) => `${m.id}.${m.atk}.${m.temp}.${m.hp}.${m.maxHp}.${+m.guard}${+m.shell}${+m.sleeping}${+m.attacked}`;
   // `fallen` is the Salvage condition: the same board and hand are a different position once it is on
-  return [p.hero.hp, p.hero.armor, p.mana, p.bonus, +p.powerUsed, +!!p.fallen, p.fatigue, p.deck.length, o.hero.hp, o.hero.armor,
+  return [p.hero.hp, p.hero.armor, p.mana, p.bonus, +p.powerUsed, +!!p.fallen, +!!p.spells, p.fatigue, p.deck.length, o.hero.hp, o.hero.armor,
     p.hand.map((c) => (root.hand.has(c.iid) ? c.id : '?')).sort().join(),
     p.board.map(mk).sort().join(), o.board.map(mk).join()].join('|');
 }
@@ -326,7 +326,7 @@ function reach(s, pl, root) {
   for (const c of p.hand) {
     if (!root.hand.has(c.iid)) continue;
     const def = CARDS[c.id];
-    for (const op of [...(def.spell || []), ...(def.arrival || []), ...(def.salvage || [])]) {
+    for (const op of [...(def.spell || []), ...(def.arrival || []), ...(def.salvage || []), ...(def.slipstream || [])]) {
       if (op.who === 'self') continue; // lands resting: adds nothing this turn
       if (op.op === 'damage' && (op.who === 'enemyHero' || (op.who === 'target' && def.target === 'enemyChar'))) dmg += op.n;
       else if (op.op === 'tempAtk' || op.op === 'buff') {
@@ -338,9 +338,13 @@ function reach(s, pl, root) {
   if (!p.powerUsed && KEEPERS[p.keeper].power.ops[0].op === 'damage') dmg += KEEPERS[p.keeper].power.ops[0].n;
   return dmg + (ready ? single + each * ready : 0);
 }
+const SLIP_REACH = (def) => !!def.slipstream && def.slipstream.some((op) => op.op === 'damage' && op.who === 'enemyHero');
 const lethalUseful = (s, pl, a) => {
   if (a.type !== 'play') return true;
-  const def = CARDS[s.players[pl].hand.find((c) => c.iid === a.card).id];
+  const p = s.players[pl], def = CARDS[p.hand.find((c) => c.iid === a.card).id];
+  // any spell, however small, may be the one that switches on a Slipstream finisher still in hand
+  if (def.type === 'spell' && !p.spells && p.hand.some((c) => c.iid !== a.card && SLIP_REACH(CARDS[c.id]))) return true;
+  if (def.type === 'minion' && SLIP_REACH(def)) return true;
   if (def.type === 'spell') return ![...def.spell, ...(def.salvage || [])].every((op) => op.op === 'heal' || op.op === 'armor' || op.op === 'draw' || op.op === 'summon' || op.op === 'grant');
   return !!def.arrival || def.kw.includes('surge');
 };

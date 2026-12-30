@@ -652,3 +652,106 @@ Source: `docs/评审-20261231-0212.md`, "Round 9 — Salvage, Death Synergies an
 ### Next concrete task
 
 Round 10 prompt in `docs/评审-20261231-0212.md`: the Slipstream keyword (bonus if you played another spell earlier this turn), three more cards, two spell-focused recipes (Kiln "Bellstorm", Tide "Rainwake Choir"), combination cues, combo-aware deck advice and a measured ten-list matrix. A Salvage challenge and a look at the `short-fuse` lethal search fit there if time allows.
+
+---
+
+## Round 10 of 17 · Review prompt "Round 10" (Slipstream, spell combinations and smarter deck building) · 2026-12-31
+
+Source: `docs/评审-20261231-0212.md`, "Round 10 — Slipstream, Spell Combinations and Smarter Deck Building". **That prompt is complete, with one deliberate departure: both recipe lists differ from the review's, Bellstorm by five cards and Rainwake Choir by four (evidence below).** It was the last prompt in that review; a new review is due before round 11. Round 17 is the last round.
+
+### Completed
+
+- **Slipstream in the engine** (`js/engine.js`): each player has a turn-scoped counter `spells`, raised when a spell is played from hand (Reserve Bell included) and cleared for both seats in `startTurn`. A card's `slipstream` op list runs after its own effect when the counter was above zero **before** the card was played, so a spell never switches on its own bonus. The play event carries `slipstream: true/false`; a `slipstream` event is emitted only when the bonus happens. `slipReady(state, seat)` is the query the table uses. It sits beside Salvage (`fallen`) and shares its shape; neither reads the other. No card ID appears in the engine. States without the field behave as "not active".
+- **Three collectible cards** (`js/cards.js`), 54 designs plus the two generated ones, statistics as the review proposed:
+  - N26 Squall Skiff, common, 3 mana 3/2. Slipstream: Gain Shell.
+  - K14 Furnace Soloist, Kiln, 3 mana 3/3. Slipstream: Deal 2 damage to the enemy hero.
+  - T14 Rainwake Conductor, Tide, 4 mana 3/4. Slipstream: Give your other minions +1/+1.
+  Each has its own SVG scene in `js/art.js` (a skiff inside rings of wind; a masked bell player pouring a stream of metal; a cloaked figure drawing three streams of water from a baton).
+- **Grant display fixed**: the table used to print "Shell + Guard" for every grant. It now prints the keywords the event carries, so the Skiff shows "Shell" and Glass Buoy still shows "Shell + Guard".
+- **Two recipes** (`RECIPES`): Kiln "Bellstorm" and Tide "Rainwake Choir", ten ready-made lists in all.
+- **Both lists differ from the review's.** As printed they won 22.5% (Bellstorm) and 3.1% (Rainwake Choir) of 160 games against the eight earlier lists: too many cheap spells and small bodies for the bot to hold a board. Before changing them I checked that the cards and the opponent were not at fault: one-for-one swaps into proven lists (30 games against each of the eight) gave Festival Rush 58.3% → 63.8% with Soloist for Finch, Wrecklight Watch 55.0% → 52.5% with Conductor for Scavenger, and Festival Rush 58.3% → 46.3% with Skiff for Ash Sail Barge (a plain 3/2 is a poor trade for the Barge). Variants measured, 20 games against each of the eight unless stated, standard level, the list in seat 0:
+
+  | List | Win % |
+  |---|---:|
+  | Bellstorm, review: `K02 K03 K04 K05 K10 K13 K14 N02 N06 N11 N12 N26` | 22.5 |
+  | `K06 K03 K04 K05 K10 K13 K14 N02 K01 K07 N12 N26` | 20.0 |
+  | `K14 N26 K04 K05 K13 K01 K03 K06 K07 K09 K10 K11` | 30.0 |
+  | `K14 N26 K04 K05 K02 K01 K03 K06 K07 K09 K10 K12` | 33.1 |
+  | `K14 N26 K04 K05 K02 N02 K03 K06 K07 K09 K10 K11` | 35.0 |
+  | **`K01 K02 K03 K04 K05 K06 K09 K10 K11 K14 N16 N26` (shipped)** | 48.1 |
+  | Rainwake Choir, review: `N03 N04 N06 N07 N08 N18 N26 T01 T04 T05 T07 T14` | 3.1 |
+  | `T14 N26 N03 T05 N08 N02 N06 N12 T03 T07 T08 N22` | 8.8 |
+  | `T14 N26 N03 T05 T04 N02 N12 N16 T03 T07 T08 N22` | 16.3 |
+  | `N03 N20 N06 N07 N08 N22 N26 T03 T08 T05 T07 T14` | 25.6 |
+  | `T14 N26 N03 T05 N08 N07 N20 T03 T07 T08 N22 N16` | 43.1 |
+  | `N03 N07 N08 N16 N20 N22 N26 T05 T07 T08 T10 T14` (30 games) | 52.9 |
+  | **`N03 N06 N07 N08 N16 N20 N22 N26 T05 T07 T08 T14` (shipped, 30 games)** | 50.8 |
+
+  The shipped Choir is the 50.8% list and not the 52.9% one because it keeps four minions costing 2 or less (no "early" warning in its own advice). Bellstorm keeps seven of the review's twelve cards (out: Cinder Net, Finch, Waxcap Runner, Chart Diver, Hookline Skater; in: Coalfoot Kit, Furnace Courier, Embercoil Lynx, Ash Sail Barge, Paperwork Drake). Choir keeps eight (out: Sailmaker's Chalk, Pearl Diver's Rig, Dew Collector, Glass Buoy; in: Paperwork Drake, Night Ferry, Highwind Muster, Sluice Gate). **This is more than the "small number of slots" the review allowed.** No card statistics were changed, so the limit of two numerical adjustments is untouched. Glass Buoy and Chalk are no longer in the Choir, so two of the review's four example Choir combinations (Buoy, Chalk) describe cards a player has to add; the Combos section offers them.
+- **Seeing it** (`js/ui.js`, `css/style.css`, `js/dom.js`, `js/strings.js`):
+  - Slipstream cards in hand carry a diamond marker in the top right corner: dark with a dashed edge while off; pale blue and violet, glowing and pulsing, with a blue ring round the card, while on. Salvage keeps its round sea-glass marker, so the two are told apart by shape and colour. The accessible label ends "Slipstream active." or "Slipstream not active.".
+  - When your first spell of the turn resolves and you hold a Slipstream card, a curved ribbon of light crosses each such card and "Slipstream ready" pops above the first.
+  - Card inspection has a line: "Slipstream is active: you played a spell this turn, so this card gets its bonus." or the not-active wording.
+  - When the bonus happens: a ribbon runs through the minion, seven streak particles follow it, a "Slipstream" tag, the trigger sound, then the ordinary Shell, damage or buff presentation. The ledger gets "Slipstream: Furnace Soloist gets its bonus (you played a spell earlier this turn)." Nothing extra is shown for a plain play. With reduced motion there is no ribbon and no particles; the marker, the tag, a toast and the ledger line remain. The hand cue for the opponent is never shown: only their public play and its events.
+  - Glossary entry, bold keyword in rules text, "slipstream" in collection search, a Slipstream chip in the keyword filter, How to play lists seven keywords. The hand marker, label and inspection line for both conditional keywords now come from one small table (`COND` in `ui.js`).
+- **Opponent** (`js/ai.js`): the search-state key includes whether a spell has been played; the lethal bound reads `slipstream` ops; lethal pruning keeps any spell while a Slipstream card that damages the keeper is in hand, and keeps such a minion itself. Budgets unchanged, no evaluation term added.
+- **Deck advice** (`js/insight.js`, `js/deckui.js`): roles `slipstream` and `cheapSpell` (a spell costing 2 or less), notes `slipPlan`, `slipFew`, `slipAdd`. New `combos(deck)` and a **Combos** section at the foot of Deck advice: up to three entries, pairs the list holds first (a different payoff in each line where possible), then one-card suggestions, a payoff with nothing to switch it on first. Nineteen written pairs in a small table (`COMBOS`), plus pairs derived from the definitions (any spell costing 2 or less before a Slipstream card, any Surge minion before a Salvage card). Each line gives the mana total from the definitions, the condition, and needs such as free slots or a minion on the row. Card names are buttons that open the card; a suggested card opened in a full deck offers Replace a card. Generated cards are never offered; suggestions respect the keeper and are only cards the list does not hold. No percentages and no claim that a pair is best.
+
+### Tests run and observed results
+
+- `npm test`: **201 passed, 0 failed** (was 171). New file `tests/slipstream.test.mjs`, 30 tests: a spell switches it on; Skiff gains Shell and not Guard; plain play without a spell; Reserve Bell counts; minion plays, an Arrival, a Last Light draw, a keeper power, a drawn spell and a burned spell do not count; rejected plays leave the state byte for byte; one bonus per card with two spells played, three Slipstream cards in one turn each get theirs; reset for both seats; Conductor excludes itself, buffs only what is there, and resolves harmlessly alone; Soloist through armor and as the finishing blow, nothing playable after; Salvage and Slipstream in one turn without setting each other; clone, hidden-information view and states without the field; the six opponent fixtures of the review at Standard and Expert (Bell then Soloist for lethal; cheap spell then Soloist through armor; Wick Basket before Conductor; Rain Ledger before Skiff; Finch trade, Cinder Net with its draw, then Soloist with its damage; payoff played plain when nothing can enable it); Casual legal and blind to the hidden hand; recipes legal and finishing seeded duels; advice notes; combos (mana totals, conditions, keeper and generated-card rules across all ten lists, update when the list changes).
+- Expectations updated in older tests for the new totals (54 designs, 26 commons, 40 tiles per keeper, 14 crew cards, ten lists, eight recipes, eleven opponent choices, nine help glossary lines).
+- `node tests/sim.mjs 300`: 300 finished (145 Iva, 155 Oru, 57 fatigue), 0 failures. `node tests/sim-custom.mjs 200`: 200 finished, all 54 designs played, 0 failures.
+- `node tests/sim-archetypes.mjs 20 61000 standard only=6`: 63 / 34 / 52 / 63 / 43 / 45, identical to rounds 8 and 9, so the opponent's play with the old cards has not moved.
+- `node tests/sim-archetypes.mjs 20` (55 cells, **1,100 games**, standard level, final lists): **0 illegal actions, crashes or stalls**. Median 25.1 turns across cells, first seat wins 54.5%, fatigue ends 7.9%. Row list in seat 0, win % (m = mirror, first seat's share). At 20 games a cell single cells are rough (about ±11 points); the Overall column is steadier.
+
+  | | Rush | Watch | Quick | Forge | Ledger | Glass | Ash | Wreck | Bell | Choir | Overall |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Festival Rush | m55 | 70 | 75 | 50 | 60 | 60 | 55 | 65 | 65 | 25 | 58.3 |
+  | Long Watch | 30 | m75 | 60 | 10 | 50 | 20 | 50 | 60 | 70 | 85 | 48.3 |
+  | Quick Hands | 25 | 40 | m60 | 70 | 40 | 85 | 30 | 40 | 25 | 25 | 42.2 |
+  | Slow Forge | 50 | 90 | 30 | m55 | 55 | 90 | 65 | 90 | 40 | 75 | 65.0 |
+  | Deep Ledger | 40 | 50 | 60 | 45 | m90 | 20 | 45 | 25 | 45 | 40 | 41.1 |
+  | Glass Tide | 40 | 80 | 15 | 10 | 80 | m45 | 40 | 50 | 50 | 60 | 47.2 |
+  | Ash Exchange | 45 | 50 | 70 | 35 | 55 | 60 | m80 | 40 | 50 | 70 | 52.8 |
+  | Wrecklight Watch | 35 | 40 | 60 | 10 | 75 | 50 | 60 | m45 | 70 | 50 | 50.0 |
+  | Bellstorm | 35 | 30 | 75 | 60 | 55 | 50 | 50 | 30 | m40 | 15 | 44.4 |
+  | Rainwake Choir | 75 | 15 | 75 | 25 | 60 | 40 | 30 | 50 | 85 | m55 | 50.6 |
+
+  Extremes that involve the new lists: Choir beats Bellstorm 85%, Festival Rush 75% and Quick Hands 75%, and loses to Long Watch (15%) and Slow Forge (25%), which fits its stated weakness to sweeps and walls. Bellstorm beats Quick Hands 75% and loses to Long Watch and Wrecklight Watch (30% each). Tide against Kiln pressure: Choir is the first Tide list that beats Festival Rush in these runs (75% of 20).
+- A second run for the questions the review asked (the new list in seat 0, 20 games against each of the nine others, 180 games each, other seeds): Bellstorm 79 wins (46 of 90 going first, 33 of 90 going second); Choir 94 wins (47 and 47). **Bonus live when the card was played:** Furnace Soloist 96 of 218, Squall Skiff 84 of 200 (Bellstorm) and 90 of 248 (Choir), Rainwake Conductor 105 of 239: about four plays in ten, the same rate as Salvage in round 9. **Reserve Bell as the enabling spell:** 3 and 4 times in 180 games, so no second-player swing from it; Bellstorm in fact does worse going second. **Salvage and Slipstream conditions both true at a Slipstream play:** 13 and 25 times. Neither shipped list holds a Salvage card, so no single turn collected both rewards in these runs; the overlap is covered by the rule tests and the fifth opponent fixture, not by the recipes. **Useful without the bonus:** Soloist and Conductor yes (swap test above); the Skiff as a plain 3/2 for 3 is below the curve.
+- **New `tests/slipstream-browser.mjs`**, headless Chrome, results under "Browser" below: marker only on Slipstream cards, hollow then lit, Salvage marker untouched by a spell and Slipstream untouched by a power, labels, inspection lines, "Slipstream ready", two ribbons, activation tag, "Shell" and not "Shell + Guard", ledger lines, Soloist's 2 damage, marker hollow next turn, no cue on a plain play, effects cleaned up, each with a normal and a reduced-motion pass; eight recipe cards, no sideways scroll, 40 tiles, distinct art, advice naming the plan, three Combos with "Five mana" on Wick Basket + Rainwake Conductor, combo names open the card, combos change at once when the Conductor is removed, a suggested card (Furnace Soloist in a copy of Festival Rush) replacing a card in a full 24-card deck and the pair then listed as held, keyword filter and search, full card text not clipped.
+
+- Browser, headless desktop Chrome with emulated viewport and touch (not a physical device), one suite at a time on a shared host at load 10 to 20:
+  - `slipstream-browser`: **0 problems at 320×568, 390×844, 844×390, 768×1024 and 1440×900**.
+  - New `tests/recipe-duel-browser.mjs` at 390×844: a complete duel through the page with each new recipe as the player's deck, the player's seat driven by the standard opponent logic through the UI's own action entry with normal playback. Bellstorm: Victory on turn 41 (98 player actions, 3 Slipstream activations in the ledger). Rainwake Choir: Victory on turn 29 (65 actions, 1 activation). No page errors, no stray effects, no sideways scroll. Its first run reported a timeout: the test waited for a "not busy" flag that stays set once a duel is over; the duel itself had finished on the result sheet. The wait was corrected.
+  - Regressions at 390×844, **0 problems**: `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`; `browser` (a full match per starter through the UI) at 1440×900. `decks-browser` failed its first run on two stale counts (13 crew cards, now 14) and passed after the expectation was updated.
+- Looked at by eye: the hand with both markers lit at 390×844 and 320×568, the Combos section at 390×844 and 844×390.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- **The two new lists are not the review's lists** (five and four cards changed, see above), and the review's Bellstorm idea of a hand full of cheap spells does not survive bot play. A human may do better with the printed lists; they can be built in the editor.
+- The bot plays a Slipstream card without its bonus about six times in ten. It finds the pair when both fit this turn (the fixtures show it) but does not hold a payoff or a cheap spell for a later turn. No "hold it" evaluation term was added.
+- Squall Skiff is weak without its bonus (measured: minus 12 points replacing Ash Sail Barge in Festival Rush). Left as the review specified; a candidate for the next review (3/3, or 2 mana 2/2).
+- Carried over, not addressed: Slow Forge beats Long Watch and Glass Tide about 90%, Quick Hands beats Glass Tide 85%, the Deep Ledger mirror is 90% for the first seat, Ash Exchange mirror 80%.
+- The browser duels with the new recipes were driven by the bot through the page's action entry, not by taps and drags; taps and drags are covered by the older suites with the starters.
+- "Slipstream ready" pops over the lower left of the hand and can sit on the keeper portrait for a moment on narrow screens, like "Salvage ready".
+- The Combos table is hand-written for nineteen pairs; other pairs get a plainer generated sentence. Three-card lines are not described.
+- No challenge teaches Salvage or Slipstream, and the first-game tips do not mention them.
+- `presentation-browser` and `table-browser` were not run this round.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/slipstream-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`, `node tests/recipe-duel-browser.mjs http://127.0.0.1:8765/ 390 844` and `node tests/sim-archetypes.mjs 20` (about a minute for ten lists).
+
+### Handoff for the review before round 11
+
+1. The review's own questions (Part III, section 3) still need a person: whether particles on busy turns confuse, whether players find the combinations from the text and the Combos section.
+2. Decide on Squall Skiff's body and on whether the bot should learn to hold conditional cards.
+3. The shipped recipe lists and the evidence for them are above; the review may prefer to change card numbers and restore its own lists.
+4. Candidates from the player feedback not yet touched: challenges that teach the two conditional keywords, a third conditional or tribal keyword, more Tide answers to wide Kiln boards, effects for big finishing turns.
+
+### Next concrete task
+
+No prompt is left in `docs/评审-20261231-0212.md`. Round 11 follows the next Codex review if there is one; otherwise the player feedback: two or three challenges built on Salvage and Slipstream, a look at Squall Skiff, and richer effects for multi-card turns.

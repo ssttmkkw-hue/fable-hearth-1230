@@ -86,7 +86,13 @@ export const T = {
   railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
   manaSpent: (n) => `−${n} mana`,
   fatiguePop: (n) => `Fatigue ${n}`,
-  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready' },
+  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready' },
+  slipOn: 'Slipstream is active: you played a spell this turn, so this card gets its bonus.',
+  slipOff: 'Slipstream is not active: you have not played a spell this turn. The card still works without its bonus.',
+  slipLabel: { on: 'Slipstream active.', off: 'Slipstream not active.' },
+  combos: 'Combos',
+  comboAdd: 'Add',
+  comboNone: 'No two-card combinations found yet. Salvage and Slipstream cards are a good place to start.',
   salvageOn: 'Salvage is active: one of your minions died this turn, so this card gets its bonus.',
   salvageOff: 'Salvage is not active: none of your minions has died this turn. The card still works without its bonus.',
   salvageLabel: { on: 'Salvage active.', off: 'Salvage not active.' },
@@ -133,7 +139,7 @@ export const T = {
     value: 'Card draw, healing and minions that leave something behind. Outlast the other hand.',
     mixed: 'A bit of everything. Flexible, with no single plan to lean on.',
   },
-  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards' },
+  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards', slipstream: 'Slipstream cards', cheapSpell: 'Cheap spells' },
   avgCost: (n) => `Average cost ${n.toFixed(1)}`,
   adviceText: {
     tooFew: () => 'Add at least 10 cards and advice will appear here.',
@@ -152,6 +158,9 @@ export const T = {
     salvageFew: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} off only after one of your minions has died in the same turn, and this list has few ways to arrange that (${n.n} card${n.n === 1 ? '' : 's'}). A Surge minion can attack a minion the turn it arrives; cheap minions and Wicklings are easy to trade away.`,
     salvagePlan: (n) => `Salvage plan: trade a minion first, then play ${listAnd(n.names, 'or')}.${n.surge.length ? ` ${listAnd(n.surge)} can attack a minion the turn ${n.surge.length > 1 ? 'they arrive' : 'it arrives'}, so the trade and the Salvage card fit in one turn.` : ''}${n.room ? ' Keep two slots free for the Wicklings from Quay Scavenger.' : ''}`,
     salvageAdd: () => 'This list trades small and Surge minions away most turns. Salvage cards pay you for that: play them after one of your minions has died this turn.',
+    slipFew: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} off only after you have played a spell in the same turn, and this list has few spells costing 2 or less (${n.n}). A cheap spell and the Slipstream card should fit in one turn.`,
+    slipPlan: (n) => `Slipstream plan: play a spell first, then ${listAnd(n.names, 'or')}. ${listAnd(n.spells)} ${n.spells.length > 1 ? 'are' : 'is'} cheap enough to do both in one turn. Holding a cheap spell for that turn is often better than spending it early.`,
+    slipAdd: () => 'This list plays many cheap spells. Slipstream cards pay you for that: play them after a spell in the same turn.',
     reach: () => 'Expensive finishers need time. Add Guards or healing to reach them.',
     sound: () => 'No obvious gaps. Play a few duels and adjust from what you see.',
   },
@@ -292,7 +301,7 @@ export const ADD_REASONS = {
   crew: 'This card belongs to the other crew.',
   generated: 'Generated cards cannot be collected.',
 };
-export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage' };
+export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage', slipstream: 'Slipstream' };
 
 const REASONS = {
   mana: 'Not enough mana.',
@@ -351,6 +360,7 @@ export function describe(ev, me, nameOf) {
     case 'deaths': return `${ev.cards.map((c, i) => `${whose(ev.pls[i])} ${card(c)}`).join(', ')} destroyed.`.replace(/^./, (c) => c.toUpperCase());
     case 'trigger': return `Last Light: ${card(ev.card)}.`;
     case 'salvage': return `Salvage: ${card(ev.card)} gets its bonus (${whose(ev.pl) === 'your' ? 'one of your minions' : 'an enemy minion'} died this turn).`;
+    case 'slipstream': return `Slipstream: ${card(ev.card)} gets its bonus (${ev.pl === me ? 'you' : 'the opponent'} played a spell earlier this turn).`;
     case 'endTurn': return `${who(ev.pl)} end${ev.pl === me ? '' : 's'} the turn.`;
     case 'over': return ev.winner === 'draw' ? 'The duel ends in a draw.' : `${who(ev.winner)} win${ev.winner === me ? '' : 's'} the duel.`;
     default: return null;

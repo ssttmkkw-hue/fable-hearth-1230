@@ -915,9 +915,23 @@ async function burnCard(ev) {
 
 /** For a Salvage card in hand: one line saying whether the bonus would happen if it were played now. */
 function salvageNote(def) {
-  if (!def.salvage || !G.view) return '';
-  const on = E.salvageReady(G.view, G.human);
-  return `<p class="salv-note ${on ? 'on' : 'off'}">${on ? T.salvageOn : T.salvageOff}</p>`;
+  const c = condOf(def);
+  if (!c || !G.view) return '';
+  const on = c.ready(G.view, G.human);
+  return `<p class="${c.cls}-note ${on ? 'on' : 'off'}">${on ? c.on : c.off}</p>`;
+}
+/** The two conditional keywords share their hand marker, label and inspection line; only the look differs. */
+const COND = [
+  { key: 'salvage', cls: 'salv', ready: E.salvageReady, label: T.salvageLabel, on: T.salvageOn, off: T.salvageOff },
+  { key: 'slipstream', cls: 'slip', ready: E.slipReady, label: T.slipLabel, on: T.slipOn, off: T.slipOff },
+];
+function condOf(def) { return COND.find((c) => def[c.key]); }
+/** Slipstream's own shape: one curved ribbon of light that crosses the point and is gone. */
+function ribbonPass(pt, width = 120, ms = 520) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('slip-ribbon', pt.x, pt.y, dur(ms) + 60);
+  n.style.setProperty('--w', Math.round(width) + 'px');
+  n.style.animationDuration = dur(ms) + 'ms';
 }
 /** A keyword taking effect is named where it happens, so the rule is read off the board. */
 function kwPop(id, key, at = null, delay = 0) { pop(id, T.kwPop[key], 'kw kw-' + key, delay, at); }
@@ -1031,6 +1045,17 @@ async function animate(ev) {
         await sleep(300);
       } else { dismiss(node); await sleep(120); }
       if (def.type === 'spell' && def.cost >= 4) flare(def.crew === 'common' ? KEEPERS[ev.snap.players[ev.pl].keeper].crew : def.crew);
+      // my first spell of the turn switches Slipstream on: a ribbon crosses each card in hand that uses it
+      if (mine && def.type === 'spell' && ev.snap.phase === 'main' && ev.snap.players[me].spells === 1) {
+        const ready = ev.snap.players[me].hand.filter((c) => CARDS[c.id].slipstream).map((c) => handEl(c.iid)).filter(Boolean);
+        ready.forEach((el, i) => {
+          const pt = center(el);
+          ribbonPass(pt, el.offsetWidth * 1.9, 520);
+          pulse(el, 'slip-wake', 700);
+          if (!i) pop(null, T.kwPop.slipReady, 'kw kw-slipstream', 0, { x: pt.x, y: pt.y - el.offsetHeight * 0.55 });
+        });
+        if (ready.length) SND.cue('trigger');
+      }
       break;
     }
     case 'power': {
@@ -1094,7 +1119,7 @@ async function animate(ev) {
       SND.cue(ev.temp ? 'stoke' : 'buff');
       await sleep(360);
       break;
-    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, 'Shell + Guard', 'buff'); ring(posOf(id), 'water', 420); }); flash(ev.ids, 'ward', 520); SND.cue('water'); await sleep(360); break;
+    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, ev.kw.map((k) => T.kwPop[k]).join(' + '), 'buff'); ring(posOf(id), 'water', 420); }); flash(ev.ids, 'ward', 520); SND.cue('water'); await sleep(360); break;
     case 'mana': show(ev.snap); flash('mana-sweep', 'x', 400); SND.cue('mana'); await sleep(240); break;
     case 'deaths': {
       // desaturate and split into paper sparks over 260, then close the gap over 150 (in show)
@@ -1144,6 +1169,20 @@ async function animate(ev) {
       if (!ev.minion || reduced.matches) toast(entry.text);
       SND.cue('trigger');
       await sleep(360);
+      break;
+    }
+    case 'slipstream': {
+      // a ribbon of light runs through the card that earned its bonus; the Shell, damage or buff follows as its own event
+      show(ev.snap);
+      const at = (ev.minion && posOf(ev.src)) || center($('ribbon'));
+      const tok = ev.minion && elFor(ev.src);
+      ribbonPass(at, (tok ? tok.offsetWidth : 70) * 2.3, 460);
+      P.emit(at, CARDS[ev.card].crew, { mode: 'cone', angle: -0.2, arc: 0.5, count: 7, spread: 70, ms: 300, variant: 2 });
+      if (ev.minion) flash(ev.src, 'calls', 460);
+      kwPop(null, 'slipstream', at);
+      if (!ev.minion || reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(320);
       break;
     }
     case 'trigger': {
@@ -1315,17 +1354,19 @@ function render() {
     el.dataset.iid = c.iid;
     el.setAttribute('aria-label', cardLabel(def));
     // Salvage cards carry a marker that is hollow until one of your minions has died this turn
-    if (def.salvage) el.append(h('span', 'c-salv', '<i></i>'));
+    const cond = condOf(def);
+    if (cond) el.append(h('span', 'c-' + cond.cls, '<i></i>'));
     return el;
   }, (el, c) => {
     const ok = canAct && E.playInfo(v, me, c.iid).ok;
     const def = CARDS[c.id];
-    if (def.salvage) {
-      const on = E.salvageReady(v, me);
-      if (el.classList.contains('salv-on') !== on || !el.dataset.salv) {
-        el.classList.toggle('salv-on', on);
-        el.dataset.salv = on ? 'on' : 'off';
-        el.setAttribute('aria-label', `${cardLabel(def)} ${on ? T.salvageLabel.on : T.salvageLabel.off}`);
+    const cond = condOf(def);
+    if (cond) {
+      const on = cond.ready(v, me);
+      if (el.classList.contains(cond.cls + '-on') !== on || !el.dataset[cond.cls]) {
+        el.classList.toggle(cond.cls + '-on', on);
+        el.dataset[cond.cls] = on ? 'on' : 'off';
+        el.setAttribute('aria-label', `${cardLabel(def)} ${on ? cond.label.on : cond.label.off}`);
       }
     }
     el.classList.toggle('playable', ok);
@@ -1879,7 +1920,7 @@ function railShow(el) {
     const c = v.players[G.human].hand.find((x) => x.iid === el.dataset.iid);
     if (!c) return;
     const def = CARDS[c.id], info = G.busy ? { ok: false, reason: 'notYourTurn' } : E.playInfo(G.state, G.human, c.iid);
-    sig = `${c.iid}:${info.ok}:${info.reason}:${def.salvage ? E.salvageReady(v, G.human) : ''}`;
+    sig = `${c.iid}:${info.ok}:${info.reason}:${condOf(def) ? condOf(def).ready(v, G.human) : ''}`;
     card = makeCard(def);
     html = `<p class="i-type">${def.type === 'minion' ? T.minion : T.spell} · in hand</p><ul class="gloss">${glossary(def)}</ul>${salvageNote(def)}${info.ok ? '' : `<p class="why">${reasonText(info.reason)}</p>`}`;
   }
@@ -1912,11 +1953,12 @@ function openPicker(focusIid) {
     play.onclick = () => { closeSheet(); beginPlay(c.iid); };
     item.append(b, play);
     if (!info.ok) { const why = h('small', 'pk-why'); why.textContent = reasonText(info.reason); item.append(why); }
-    if (def.salvage) {
-      const on = E.salvageReady(G.view, G.human);
-      b.classList.toggle('salv-on', on);
-      b.append(h('span', 'c-salv', '<i></i>'));
-      b.setAttribute('aria-label', `${cardLabel(def)} ${on ? T.salvageLabel.on : T.salvageLabel.off} Details.`);
+    const cond = condOf(def);
+    if (cond) {
+      const on = cond.ready(G.view, G.human);
+      b.classList.toggle(cond.cls + '-on', on);
+      b.append(h('span', 'c-' + cond.cls, '<i></i>'));
+      b.setAttribute('aria-label', `${cardLabel(def)} ${on ? cond.label.on : cond.label.off} Details.`);
     }
     strip.append(item);
     if (c.iid === focusIid) { focusItem = item; (info.ok ? play : b).dataset.focus = ''; }

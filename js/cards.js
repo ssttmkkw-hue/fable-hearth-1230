@@ -40,6 +40,8 @@ const common = [
   minion('N24', 'Skyvault Roc', 8, 7, 7, 'Arrival: Deal 1 damage to all enemy minions.', { arrival: [D(1, 'allEnemyMinions')] }),
   // Round 9: Salvage. `salvage` ops run after the card's own effect when a friendly minion died earlier this turn.
   minion('N25', 'Quay Scavenger', 3, 2, 3, 'Salvage: Summon two Wicklings.', { salvage: [SUMMON(2)] }),
+  // Round 10: Slipstream. `slipstream` ops run after the card's own effect when its owner played a spell earlier this turn.
+  minion('N26', 'Squall Skiff', 3, 3, 2, 'Slipstream: Gain Shell.', { slipstream: [{ op: 'grant', who: 'self', kw: ['shell'] }] }),
 ];
 
 const kiln = [
@@ -56,6 +58,7 @@ const kiln = [
   minion('K11', 'Ash Sail Barge', 5, 5, 4, 'Last Light: Deal 2 damage to all enemy minions.', { lastLight: [D(2, 'allEnemyMinions')] }),
   spell('K12', 'Foundry Comet', 6, 'Deal 6 damage to an enemy character.', [D(6)], { target: 'enemyChar' }),
   spell('K13', 'Cinder Net', 2, 'Deal 2 damage to an enemy minion. Salvage: Draw one.', [D(2)], { target: 'enemyMinion', salvage: [DRAW(1)] }),
+  minion('K14', 'Furnace Soloist', 3, 3, 3, 'Slipstream: Deal 2 damage to the enemy hero.', { slipstream: [D(2, 'enemyHero')] }),
 ];
 
 const tide = [
@@ -72,6 +75,7 @@ const tide = [
   spell('T11', 'Deepwater Writ', 6, 'Deal 7 damage to an enemy minion. Draw one.', [D(7), DRAW(1)], { target: 'enemyMinion' }),
   minion('T12', 'Monsoon Engine', 7, 5, 7, 'Arrival: Gain 5 armor. Guard.', { kw: ['guard'], arrival: [{ op: 'armor', n: 5 }] }),
   minion('T13', 'Breakwater Keeper', 4, 3, 4, 'Guard. Salvage: Gain +2/+2.', { kw: ['guard'], salvage: [{ op: 'buff', who: 'self', atk: 2, hp: 2 }] }),
+  minion('T14', 'Rainwake Conductor', 4, 3, 4, 'Slipstream: Give your other minions +1/+1.', { slipstream: [{ op: 'buff', who: 'otherFriendly', atk: 1, hp: 1 }] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -155,6 +159,18 @@ export const RECIPES = Object.freeze({
     blurb: 'Trade a Finch or a Gull, then land Breakwater Keeper as a 5/6 Guard or refill with Quay Scavenger. Highwind Muster turns the survivors into the finish. Needs minions to trade: slow against a board it cannot reach.',
     cards: twice('N02 N06 N09 N12 N16 N25 N22 T03 T07 T08 T11 T13'),
   },
+  // Round 10: the two Slipstream lists. Both differ from the review's first lists, which won 22% and 3%
+  // against the eight earlier lists; these won 48% and 51% on the same test (docs/progress.md, round 10).
+  'recipe-iva-bell': {
+    id: 'recipe-iva-bell', keeper: 'iva', name: 'Bellstorm', style: 'Kiln spells',
+    blurb: 'Spell first, Slipstream minion second: Quick Temper, Spark Tongs or Tin Parade, then Furnace Soloist for 2 at the keeper or Squall Skiff with a Shell. Spend every cheap spell early and the payoffs arrive plain. A wall of Guards outlasts it.',
+    cards: twice('K01 K02 K03 K04 K05 K06 K09 K10 K11 K14 N16 N26'),
+  },
+  'recipe-oru-choir': {
+    id: 'recipe-oru-choir', keeper: 'oru', name: 'Rainwake Choir', style: 'Tide spells',
+    blurb: 'Build a row with Lantern Tender, Wick Basket and Night Ferry, then play a cheap spell and Rainwake Conductor in one turn: every other minion keeps +1/+1. Highwind Muster finishes. A sweep before the payoff hurts.',
+    cards: twice('N03 N06 N07 N08 N16 N20 N22 N26 T05 T07 T08 T14'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -165,4 +181,5 @@ export const KEYWORDS = Object.freeze({
   arrival: { name: 'Arrival', text: 'Happens once when you play this card from your hand.' },
   lastLight: { name: 'Last Light', text: 'Happens once when this minion is destroyed.' },
   salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
+  slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
 });

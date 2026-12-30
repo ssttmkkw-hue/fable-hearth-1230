@@ -15,7 +15,7 @@ export const h = (tag, cls, html) => {
 export const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- card rendering ----------
-export const rulesHtml = (def) => (def.text || '').replace(/\b(Guard|Surge|Shell|Arrival|Last Light|Salvage)\b/g, '<b>$1</b>');
+export const rulesHtml = (def) => (def.text || '').replace(/\b(Guard|Surge|Shell|Arrival|Last Light|Salvage|Slipstream)\b/g, '<b>$1</b>');
 export function cardInner(def, stats) {
   const a = stats ? stats.atk : def.atk, hp = stats ? stats.hp : def.hp;
   const cls = (now, base, hurt) => (hurt ? 'hurt' : now > base ? 'up' : '');
@@ -39,6 +39,7 @@ export function glossary(def, m) {
   if (def.arrival) keys.add('arrival');
   if (def.lastLight) keys.add('lastLight');
   if (def.salvage) keys.add('salvage');
+  if (def.slipstream) keys.add('slipstream');
   if (/Wickling/.test(def.text)) keys.add('wick');
   return [...keys].map((k) => (k === 'wick'
     ? '<li><b>Wickling</b> A 1/1 minion with no abilities.</li>'

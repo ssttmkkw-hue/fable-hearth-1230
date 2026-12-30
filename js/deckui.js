@@ -1,7 +1,7 @@
 // Home matchup sheet, deck shelf and deck editor. All deck rules come from decks.js.
 import { CARDS, KEEPERS } from './cards.js';
 import * as D from './decks.js';
-import { analyze } from './insight.js';
+import { analyze, combos } from './insight.js';
 import { T, ADD_REASONS, KW_LABEL } from './strings.js';
 import { keeperArt, ICON } from './art.js';
 import { $, h, esc, makeCard, cardLabel, glossary, curveHtml, openSheet, closeSheet, confirmSheet, toast, showScreen, sheetOpen } from './dom.js';
@@ -436,6 +436,15 @@ function renderPanel() {
   play.textContent = T.playDeck;
   play.setAttribute('aria-disabled', String(!p.valid));
 }
+/** Up to three concrete pairs: ones the list already holds, then one-card additions. Names open the card. */
+function combosHtml() {
+  const open = (id) => `<button type="button" data-open="${id}">${CARDS[id].name}</button>`;
+  const list = combos(Ed.deck);
+  return `<h4 class="adv-h">${T.combos}</h4>` + (list.length
+    ? `<ul class="adv-combos">${list.map((c) => `<li class="${c.have ? 'have' : 'add'}" data-combo="${c.ids.join('+')}"><span class="cb-pair">${open(c.ids[0])}<i>+</i>${open(c.ids[1])}</span><span class="cb-text"><b>${c.mana}</b> ${c.text}</span>${c.add
+      ? `<span class="adv-try">${T.comboAdd}: <button type="button" data-open="${c.add}" data-combo-add>${CARDS[c.add].name}</button></span>` : ''}</li>`).join('')}</ul>`
+    : `<p class="adv-why">${T.comboNone}</p>`);
+}
 /** What the list is trying to do and what it lacks, recomputed on every change. */
 function renderAdvice() {
   const a = analyze(Ed.deck), k = edKeeper();
@@ -445,7 +454,7 @@ function renderAdvice() {
   const roles = Object.keys(T.roleName).map((r) => `<li class="${a.counts[r] ? '' : 'nil'}">${T.roleName[r]}<b>${a.counts[r]}</b></li>`).join('');
   const notes = a.notes.map((n) => `<li class="${n.kind}"><b>${T.adviceKind[n.kind]}</b>${T.adviceText[n.code](n)}${n.cards && n.cards.length
     ? `<span class="adv-try">${T.tryCards}: ${n.cards.slice(0, 3).map((id) => `<button type="button" data-open="${id}">${CARDS[id].name}</button>`).join('')}</span>` : ''}</li>`).join('');
-  $('ed-advice-body').innerHTML = (a.total >= 10 ? `<p class="adv-why"><b>${T.styleOf[a.style]}.</b> ${T.styleWhy[a.style]} ${T.avgCost(a.avg)}.</p><ul class="adv-roles">${roles}</ul>` : '') + `<ul class="adv-notes">${notes}</ul>`;
+  $('ed-advice-body').innerHTML = (a.total >= 10 ? `<p class="adv-why"><b>${T.styleOf[a.style]}.</b> ${T.styleWhy[a.style]} ${T.avgCost(a.avg)}.</p><ul class="adv-roles">${roles}</ul>` : '') + `<ul class="adv-notes">${notes}</ul>` + (a.total >= 10 ? combosHtml() : '');
 }
 /**
  * Redraw after the draft changed. `ids` are the cards whose count moved: their copy pips and deck

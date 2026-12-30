@@ -48,7 +48,7 @@ export function createMatch({ seed = 1, decks, first }) {
       keeper: d.keeper, deckName: d.name || '',
       hero: { id: 'h' + i, hp: HERO_HP, maxHp: HERO_HP, armor: 0 },
       deck: cards, hand: [], board: [],
-      maxMana: 0, mana: 0, bonus: 0, powerUsed: false, fatigue: 0, mulled: false, fallen: 0,
+      maxMana: 0, mana: 0, bonus: 0, powerUsed: false, fatigue: 0, mulled: false, fallen: 0, spells: 0,
     });
   }
   s.first = first === 0 || first === 1 ? first : (rand(s) < 0.5 ? 0 : 1);
@@ -67,6 +67,9 @@ export const atkOf = (m) => Math.max(0, m.atk + (m.temp || 0));
 export const availableMana = (p) => p.mana + p.bonus;
 /** Salvage: has one of this seat's minions died since the current turn began? */
 export const salvageReady = (s, pl) => s.active === pl && s.phase === 'main' && !!s.players[pl].fallen;
+
+/** Slipstream: has this seat already played a spell since the current turn began? */
+export const slipReady = (s, pl) => s.active === pl && s.phase === 'main' && !!s.players[pl].spells;
 
 export function findChar(s, id) {
   for (let pl = 0; pl < 2; pl++) {
@@ -339,7 +342,7 @@ function startTurn(s) {
   p.mana = p.maxMana;
   p.bonus = 0;
   p.powerUsed = false;
-  for (const q of s.players) q.fallen = 0;
+  for (const q of s.players) { q.fallen = 0; q.spells = 0; }
   for (const m of p.board) { m.sleeping = false; m.attacked = false; }
   emit(s, { t: 'turn', pl: s.active, turn: s.turn });
   drawCard(s, s.active);
@@ -445,19 +448,26 @@ function resolve(s, a) {
       const ctx = { pl, src: card.iid, target: a.target, card: card.id };
       // Salvage is read before anything resolves: a death this card causes cannot switch on its own bonus.
       const salvage = !!def.salvage && !!p.fallen;
+      // Slipstream likewise: only a spell played before this card counts, so a spell never enables itself.
+      const slipstream = !!def.slipstream && !!p.spells;
+      if (def.type === 'spell') p.spells = (p.spells || 0) + 1;
       if (def.type === 'minion') {
         const slot = a.slot === undefined ? p.board.length : a.slot;
         p.board.splice(slot, 0, makeMinion(s, card.id, card.iid));
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target, salvage });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, slot, target: a.target, salvage, slipstream });
         if (def.arrival) runOps(s, def.arrival, ctx);
       } else {
-        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target, salvage });
+        emit(s, { t: 'play', pl, card: card.id, iid: card.iid, target: a.target, salvage, slipstream });
         ctx.src = p.hero.id;
         runOps(s, def.spell, ctx);
       }
       if (salvage && s.phase !== 'over') {
         emit(s, { t: 'salvage', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
         runOps(s, def.salvage, { ...ctx, fx: 'salvage' });
+      }
+      if (slipstream && s.phase !== 'over') {
+        emit(s, { t: 'slipstream', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
+        runOps(s, def.slipstream, { ...ctx, fx: 'slipstream' });
       }
       return;
     }

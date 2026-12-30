@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: six more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: eight more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 6);
+  eq(recipes.length, 8);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: six more legal lists, immutable, playable and selectable like a s
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 8, 'eight different sample lists');
+  eq(new Set(names).size, 10, 'ten different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 8);
+  eq(lib.catalog().length, 10);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -249,6 +249,10 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
       // the two round 9 lists are sold on their mechanic, and the advice must find it
       assert.ok(a.notes.some((n) => n.code === 'salvagePlan'), d.name + ' reads as a Salvage list');
       assert.ok(a.counts.salvage >= 4, d.name);
+    } else if (/spells/.test(d.style)) {
+      // the two round 10 lists likewise: sold on Slipstream
+      assert.ok(a.notes.some((n) => n.code === 'slipPlan'), d.name + ' reads as a Slipstream list: ' + JSON.stringify(a.notes));
+      assert.ok(a.counts.slipstream >= 4, d.name);
     } else {
       eq(a.style, want[d.id], `${d.name}: ${JSON.stringify(a.scores)}`);
       assert.ok(d.style.toLowerCase().includes(T.styleOf[a.style].toLowerCase()), d.name + ' label matches the reading');
