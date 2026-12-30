@@ -75,6 +75,9 @@ export const slipReady = (s, pl) => s.active === pl && s.phase === 'main' && !!s
 export const FLOTILLA_SIZE = 3;
 export const flotillaReady = (s, pl) => s.active === pl && s.phase === 'main' && s.players[pl].board.length >= FLOTILLA_SIZE;
 
+/** Resound: the minions of this seat that answer each spell it plays. */
+export const resounders = (s, pl) => s.players[pl].board.filter((m) => CARDS[m.id].resound);
+
 export function findChar(s, id) {
   for (let pl = 0; pl < 2; pl++) {
     const p = s.players[pl];
@@ -458,6 +461,8 @@ function resolve(s, a) {
       // Flotilla counts the row before this card lands, so a minion never counts itself and a
       // summoning spell never counts its own Wicklings.
       const flotilla = !!def.flotilla && p.board.length >= FLOTILLA_SIZE;
+      // Resound: the minions that hear a spell are the ones in play when it is cast, left to right.
+      const hearers = def.type === 'spell' ? p.board.filter((m) => CARDS[m.id].resound).map((m) => m.iid) : [];
       if (def.type === 'minion') {
         const slot = a.slot === undefined ? p.board.length : a.slot;
         p.board.splice(slot, 0, makeMinion(s, card.id, card.iid));
@@ -479,6 +484,14 @@ function resolve(s, a) {
       if (flotilla && s.phase !== 'over') {
         emit(s, { t: 'flotilla', pl, card: card.id, src: card.iid, minion: def.type === 'minion' });
         runOps(s, def.flotilla, { ...ctx, fx: 'flotilla' });
+      }
+      // The spell and its bonuses are finished; now each hearer that is still in play answers once.
+      for (const iid of hearers) {
+        if (s.phase === 'over') break;
+        const m = p.board.find((x) => x.iid === iid);
+        if (!m) continue;
+        emit(s, { t: 'resound', pl, card: m.id, src: iid, by: card.id });
+        runOps(s, CARDS[m.id].resound, { pl, src: iid, card: m.id, fx: 'resound' });
       }
       return;
     }

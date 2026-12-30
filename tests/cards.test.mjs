@@ -43,6 +43,9 @@ const TABLE = {
   // round 11: the three Flotilla cards
   N27: ['Pennant Runner', 2, '2/1', 'Flotilla: Draw one.'], K15: ['Slag Drummer', 4, '4/3', 'Flotilla: Deal 1 damage to all enemy minions.'],
   T15: ['Tidewall Cantor', 4, '3/4', 'Flotilla: Give your other minions Shell.'],
+  // round 12: the three Resound cards
+  N28: ['Tuning Crab', 2, '1/3', 'Resound: Gain +1/+1.'], K16: ['Anvil Chorister', 3, '2/4', 'Resound: Deal 1 damage to the enemy hero.'],
+  T16: ['Reed Piper', 3, '2/4', 'Resound: Summon a Wickling.'],
 };
 
 test('catalog matches the brief: names, costs, bodies, text, crews and keyword flags', () => {
@@ -338,6 +341,6 @@ test('art: every design has a distinct illustration and unknown IDs fall back', 
     assert.ok(!seen.has(svg), `${id} repeats ${seen.get(svg)}`);
     seen.set(svg, id);
   }
-  eq(seen.size, 59);
+  eq(seen.size, 62);
   assert.ok(cardArt({ id: 'ZZZ', crew: 'nowhere' }).startsWith('<svg'));
 });

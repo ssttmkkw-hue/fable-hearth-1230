@@ -210,9 +210,9 @@ test('challenges: judging follows the goal, and scripted steps that are illegal 
 });
 
 // ---------- recipes ----------
-test('recipes: ten more legal lists, immutable, playable and selectable like a starter', () => {
+test('recipes: twelve more legal lists, immutable, playable and selectable like a starter', () => {
   const recipes = D.recipeDecks();
-  eq(recipes.length, 10);
+  eq(recipes.length, 12);
   for (const r of recipes) {
     assert.ok(D.isValid(r), r.name);
     assert.ok(r.preset && r.recipe && r.style && r.blurb.length > 30);
@@ -221,11 +221,11 @@ test('recipes: ten more legal lists, immutable, playable and selectable like a s
   }
   assert.ok(recipes.some((r) => r.keeper === 'iva') && recipes.some((r) => r.keeper === 'oru'));
   const names = [...D.presetDecks(), ...recipes].map((d) => d.name);
-  eq(new Set(names).size, 12, 'twelve different sample lists');
+  eq(new Set(names).size, 14, 'fourteen different sample lists');
   const m = memory();
   const lib = D.createLibrary(m);
   eq(lib.all().length, 2, 'the shelf of owned decks is unchanged');
-  eq(lib.catalog().length, 12);
+  eq(lib.catalog().length, 14);
   lib.select('recipe-oru-value', 'recipe-iva-forge');
   eq(lib.playerDeck().name, 'Deep Ledger'); eq(lib.opponentDeck().name, 'Slow Forge');
   const again = D.createLibrary(m);
@@ -253,6 +253,10 @@ test('recipes: each of the sample lists reads as the archetype it is sold as', (
       // the two round 10 lists likewise: sold on Slipstream
       assert.ok(a.notes.some((n) => n.code === 'slipPlan'), d.name + ' reads as a Slipstream list: ' + JSON.stringify(a.notes));
       assert.ok(a.counts.slipstream >= 4, d.name);
+    } else if (/resound/.test(d.style)) {
+      // the two round 12 lists: sold on Resound
+      assert.ok(a.notes.some((n) => n.code === 'resPlan'), d.name + ' reads as a Resound list: ' + JSON.stringify(a.notes));
+      assert.ok(a.counts.resound >= 4, d.name);
     } else if (/flotilla/.test(d.style)) {
       // the two round 11 lists: sold on Flotilla
       assert.ok(a.notes.some((n) => n.code === 'flotPlan'), d.name + ' reads as a Flotilla list: ' + JSON.stringify(a.notes));

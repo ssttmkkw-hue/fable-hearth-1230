@@ -86,9 +86,11 @@ export const T = {
   railHintDirect: 'Hover a card, minion or keeper to read it here. Click a glowing card to pick it up, then click the board or a target. Dragging works too.',
   manaSpent: (n) => `−${n} mana`,
   fatiguePop: (n) => `Fatigue ${n}`,
-  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready', flotilla: 'Flotilla', flotReady: 'Flotilla ready' },
+  kwPop: { guard: 'Guard', surge: 'Surge', arrival: 'Arrival', lastLight: 'Last Light', shell: 'Shell', salvage: 'Salvage', salvageReady: 'Salvage ready', slipstream: 'Slipstream', slipReady: 'Slipstream ready', flotilla: 'Flotilla', flotReady: 'Flotilla ready', resound: 'Resound' },
   flotOn: 'Flotilla is active: you have three or more minions in play, so this card gets its bonus.',
   flotOff: 'Flotilla is not active: you have fewer than three minions in play. The card still works without its bonus.',
+  resNote: (n) => `Resound: ${n === 1 ? 'one of your minions' : n + ' of your minions'} will answer this spell when you play it.`,
+  resLabel: (n) => `${n === 1 ? 'One Resound minion' : n + ' Resound minions'} will answer it.`,
   flotLabel: { on: 'Flotilla active.', off: 'Flotilla not active.' },
   chain: (n) => `Chain \u00d7${n}`,
   slipOn: 'Slipstream is active: you played a spell this turn, so this card gets its bonus.',
@@ -96,7 +98,7 @@ export const T = {
   slipLabel: { on: 'Slipstream active.', off: 'Slipstream not active.' },
   combos: 'Combos',
   comboAdd: 'Add',
-  comboNone: 'No two-card combinations found yet. Salvage, Slipstream and Flotilla cards are a good place to start.',
+  comboNone: 'No two-card combinations found yet. Salvage, Slipstream, Flotilla and Resound cards are a good place to start.',
   salvageOn: 'Salvage is active: one of your minions died this turn, so this card gets its bonus.',
   salvageOff: 'Salvage is not active: none of your minions has died this turn. The card still works without its bonus.',
   salvageLabel: { on: 'Salvage active.', off: 'Salvage not active.' },
@@ -143,7 +145,7 @@ export const T = {
     value: 'Card draw, healing and minions that leave something behind. Outlast the other hand.',
     mixed: 'A bit of everything. Flexible, with no single plan to lean on.',
   },
-  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards', slipstream: 'Slipstream cards', cheapSpell: 'Cheap spells', flotilla: 'Flotilla cards' },
+  roleName: { early: 'Early minions', removal: 'Removal', sweep: 'Sweeps', draw: 'Card draw', guard: 'Guards', sustain: 'Healing and armor', burn: 'Keeper damage', wide: 'Summoners', salvage: 'Salvage cards', slipstream: 'Slipstream cards', cheapSpell: 'Cheap spells', flotilla: 'Flotilla cards', resound: 'Resound minions' },
   avgCost: (n) => `Average cost ${n.toFixed(1)}`,
   adviceText: {
     tooFew: () => 'Add at least 10 cards and advice will appear here.',
@@ -167,6 +169,9 @@ export const T = {
     slipAdd: () => 'This list plays many cheap spells. Slipstream cards pay you for that: play them after a spell in the same turn.',
     flotFew: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'pay' : 'pays'} off only when you already have three minions in play, and this list has few cards that put several on the row at once (${n.n}). Summoners and cheap minions fill the row fastest.`,
     flotPlan: (n) => `Flotilla plan: get three minions down, then play ${listAnd(n.names, 'or')}. ${listAnd(n.makers)} ${n.makers.length > 1 ? 'fill' : 'fills'} the row quickly. Keep one slot free: a full row of five has no room for a Flotilla minion.`,
+    resFew: (n) => `${listAnd(n.names)} ${n.names.length > 1 ? 'answer' : 'answers'} every spell you play while in play, and this list has few spells (${n.n}). Ten or more spells, most of them cheap, keep a Resound minion busy.`,
+    resPlan: (n) => `Resound plan: get ${listAnd(n.names, 'or')} down first, then play spells; each one is answered. ${listAnd(n.spells)} ${n.spells.length > 1 ? 'are' : 'is'} cheap enough to chain two in a turn. This is the reverse of Slipstream, where the spell comes first.`,
+    resAdd: () => 'This list plays many spells. A Resound minion answers every one of them: play it first and protect it.',
     flotAdd: () => 'This list fills its row with summoned minions. Flotilla cards pay you for that: play them when three minions are already down.',
     reach: () => 'Expensive finishers need time. Add Guards or healing to reach them.',
     sound: () => 'No obvious gaps. Play a few duels and adjust from what you see.',
@@ -308,7 +313,7 @@ export const ADD_REASONS = {
   crew: 'This card belongs to the other crew.',
   generated: 'Generated cards cannot be collected.',
 };
-export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage', slipstream: 'Slipstream', flotilla: 'Flotilla' };
+export const KW_LABEL = { guard: 'Guard', surge: 'Surge', shell: 'Shell', arrival: 'Arrival', lastLight: 'Last Light', salvage: 'Salvage', slipstream: 'Slipstream', flotilla: 'Flotilla', resound: 'Resound' };
 
 const REASONS = {
   mana: 'Not enough mana.',
@@ -368,6 +373,7 @@ export function describe(ev, me, nameOf) {
     case 'trigger': return `Last Light: ${card(ev.card)}.`;
     case 'salvage': return `Salvage: ${card(ev.card)} gets its bonus (${whose(ev.pl) === 'your' ? 'one of your minions' : 'an enemy minion'} died this turn).`;
     case 'slipstream': return `Slipstream: ${card(ev.card)} gets its bonus (${ev.pl === me ? 'you' : 'the opponent'} played a spell earlier this turn).`;
+    case 'resound': return `Resound: ${card(ev.card)} answers ${card(ev.by)}.`;
     case 'flotilla': return `Flotilla: ${card(ev.card)} gets its bonus (${ev.pl === me ? 'you' : 'the opponent'} already had three or more minions in play).`;
     case 'endTurn': return `${who(ev.pl)} end${ev.pl === me ? '' : 's'} the turn.`;
     case 'over': return ev.winner === 'draw' ? 'The duel ends in a draw.' : `${who(ev.winner)} win${ev.winner === me ? '' : 's'} the duel.`;

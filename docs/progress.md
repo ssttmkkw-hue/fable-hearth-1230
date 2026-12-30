@@ -813,3 +813,60 @@ Source: no new Codex review was in `docs/` at the start of this round, and `docs
 ### Next concrete task
 
 Round 12 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down, Bellstorm and Quick Hands up, Lantern Parade against Long Watch), teach the bot to hold a conditional card when the condition is one play away next turn, and add effects for spell impacts and row-wide buffs.
+
+## Round 12 of 17 · No review prompt left: player feedback of 2026-12-31 (Resound, spell sigils, buff waves, press flecks on menus) · 2026-12-31
+
+Source: no new Codex review was in `docs/` at the start of this round; the newest, `docs/评审-20261231-0212.md`, ends with its Round 10 prompt, which round 10 completed. **No review prompt was completed this round.** The work follows `docs/player-feedback-1231.md` (more visual and particle effects; more decks, keywords, archetypes, synergies and combos) and the round 11 handoff. Round 17 is the last round.
+
+### Completed
+
+- **Resound in the engine** (`js/engine.js`): a minion's `resound` op list runs each time its owner plays a spell while the minion is in play. The hearers are the Resound minions on that side when the spell is cast, left to right; each one still in play after the spell and its own bonuses answers once. A `resound` event (minion, and the spell it answers) is emitted before its effect. Reserve Bell counts, as it does for Slipstream. Minions, attacks, powers and the other side's spells do not ring it. It is the first keyword that stays on the table and pays again: Salvage, Slipstream and Flotilla are read once as a card is played. No card ID appears in the engine.
+- **Three collectible cards** (`js/cards.js`), 60 designs plus the two generated ones:
+  - N28 Tuning Crab, common, 2 mana 1/3. Resound: Gain +1/+1.
+  - K16 Anvil Chorister, Kiln, 3 mana 2/4. Resound: Deal 1 damage to the enemy hero.
+  - T16 Reed Piper, Tide, 3 mana 2/4. Resound: Summon a Wickling.
+  Each has its own SVG scene in `js/art.js` (a crab raising two tuning forks; a singer with a hammer beside an anvil; a hooded piper with a long reed).
+- **On the table** (`js/ui.js`, `css/style.css`): a Resound minion wears two rose sound arcs on its top edge. While one of the player's is in play on their turn, every spell in hand shows the same mark, its label says how many minions will answer, and its inspection sheet has a line saying so. When a spell is answered, arcs open from the minion, it rocks once, the keyword is named and the ledger gets a line ("Resound: Anvil Chorister answers Spark Tongs."). Rose is used by no other keyword marker.
+- **Spell sigil**: every spell, either side, draws a mark over the channel as it is cast: a turning copper triangle for Kiln, water ovals for Tide, a brass ring for the commons, larger for dearer spells, with a few particles of that family.
+- **Row-wide buffs**: a buff on two or more minions sends a band of light across the row (gold for lasting buffs, ember for those that end with the turn) and each minion lifts a few sparks as it passes. A single buff lifts sparks only. Granted keywords and armor now draw particles inward.
+- **Menus**: pressing any enabled button outside the table (home, deck shelf, editor, sheets) throws a small ripple and four ivory flecks at the pointer, in the layer above the sheets.
+- All of the above is decoration started and forgotten in one call; reduced motion keeps the badge, the marks, the keyword label and the ledger line and drops the arcs, sigils, bands and particles.
+- **Challenge** (`js/puzzles.js`), twelve in all: Ring Twice. Lethal needs Anvil Chorister played before two spells; the trap plays the same three cards with her last and is one damage short twice over.
+- **Two sample lists**, fourteen in all: Anvil Chorus (Kiln resound) and Reedsong (Tide resound). Both can be played, copied and chosen for the opponent.
+- **Deck advice** (`js/insight.js`): a `resound` role; `resPlan` when a list with Resound minions holds eight or more spells, `resFew` with spells to add when it does not, `resAdd` for a list of ten or more spells without the keyword. Seven hand-written Resound combos, and any Resound minion before any spell of 2 or less is found from the definitions. The Combos text says "minion first", the reverse of Slipstream.
+- **Search and help**: "resound" works in the collection search and the keyword filter; the help sheet lists nine keywords from the same table.
+- **Opponent** (`js/ai.js`): a Resound minion is worth 1.2 more to either side's evaluation, so the bot protects its own and removes the player's. The lethal bound counts one damage per held spell for each Chorister in play or in hand, and the lethal pass no longer prunes summon, draw or armor spells when a Chorister is involved.
+
+### Balance evidence (bot against bot, standard level, shared host)
+
+- First drafts were spell-heavy (14 spells) with Tuning Crab gaining +1 attack only and Reed Piper at 1/4: four drafts won 18 to 30% against the twelve earlier lists (20 games each). Tuning Crab now gains +1/+1, Reed Piper is 2/4, and the shipped lists run 8 spells and 16 minions.
+- Lists as shipped, one list against the twelve earlier lists, 20 games each: Anvil Chorus 46.7%, Reedsong 55.0%.
+- `node tests/sim-archetypes.mjs 20` (fourteen lists, 20 games a cell, 0 failures, 68 s): overall Festival Rush 53.8, Long Watch 54.6, Quick Hands 41.2, Slow Forge 61.9, Deep Ledger 40.0, Glass Tide 50.0, Ash Exchange 51.2, Wrecklight Watch 49.6, Bellstorm 37.7, Rainwake Choir 50.4, Lantern Parade 50.4, Pennant Fleet 56.9, **Anvil Chorus 44.6, Reedsong 57.7**. Median 23.8 turns, first seat 54.8%. Twenty games a cell is noisy (roughly ±11 points a cell).
+- Extreme cells for the new lists at that sample: Anvil Chorus 80% against Slow Forge and 30% against six lists; Reedsong 85% against Bellstorm, 80% against Lantern Parade and 30% against Slow Forge.
+- Bellstorm was tried with Anvil Chorister for Paperwork Drake (41.4%) and with the Chorister and Tuning Crab for the Drake and Squall Skiff (35.7%) against the unchanged list on the same seeds (43.6%). Neither helped, so Bellstorm is unchanged.
+
+### Tests run and observed results
+
+- `npm test`: **229 passed, 0 failed** (was 217). New file `tests/resound.test.mjs`, 12 tests: counts, order and timing of the answers, what does not ring it, Reserve Bell, a full row, a hearer killed by the spell, stopping at lethal, stacking with Slipstream and Flotilla, the ledger line, two bot fixtures (standard and expert find the Ring Twice line and play the Chorister first), the challenge, the two lists, the advice and twenty bot duels. Older files had their counts updated (60 designs, 28 commons, 16 a crew, nine keywords, fourteen lists, twelve recipes, twelve challenges).
+- New `tests/resound-browser.mjs` at **390×844, 320×568, 844×390, 768×1024 and 1440×900: 0 problems each**. It covers the badge, the marks on spells appearing only with a Resound minion in play, the inspection line, the answer with its arcs, keyword label and ledger line, a Kiln and a common sigil, the ember band and four buff labels on Redshift Gong, cleanup, the same again with reduced motion (no arcs, sigils, bands or particles), flecks from a real press on a home button, the two recipes, art and bold keyword, the advice and Combos, search and filter, the full card, and Ring Twice failed by the trap and solved by the solution through the page.
+- Regressions at 390×844, **0 problems**: `flotilla-browser`, `slipstream-browser`, `salvage-browser`, `decks-browser`, `depth-browser`, `juice-browser`, `feel-browser`, `lifecycle-browser`, `table-browser`, `presentation-browser`; `browser` (a full match per starter) at 1440×900.
+- `depth-browser` and `recipe-duel-browser` each failed their first run on a stale expectation in the test itself (thirteen opponent choices, now fifteen; the deck-name pattern did not list the new recipes). After the expectations were updated both passed with 0 problems. `recipe-duel-browser` played full duels through the page with Anvil Chorus and Reedsong, twice each: every one reached the result sheet, and each list won one and lost one (the page's bot is time-capped, so a seed does not fix the result).
+- Looked at by eye at 390×844: the hand with marked spells beside a badged Chorister; contact sheets of frames taken during Spark Tongs, Redshift Gong, Rain Ledger and Highwind Muster showing the three sigils, the gold and ember bands, the arcs and the "Resound" label; the Reed Piper sheet.
+
+### Known issues and limits
+
+- **No person has played this build and no phone has shown it.** All checks are automated in desktop Chrome with emulated touch and viewport sizes.
+- Reedsong is on the strong side in bot play (58% at a small sample) and Anvil Chorus on the weak side (45%, 30% against six lists). Neither was tuned further.
+- The bot does not plan around Resound beyond one turn: it does not hold a spell for a Resound minion it could play next turn. Carried over: it does not hold Flotilla, Slipstream or Salvage cards for a better turn either.
+- The Resound mark on a spell sits at the top centre of the card and is small on a 320 px wide hand. A spell that also has a Salvage marker (Cinder Net) keeps the Salvage text in its label and shows the Resound mark without a label.
+- The sigil is drawn for every spell, including Reserve Bell; on a turn of many cheap spells it repeats. It was not judged by a person for noise.
+- Carried over, not addressed: Slow Forge is the strongest list (62%) and Bellstorm, Deep Ledger and Quick Hands the weakest (38 to 41%); Lantern Parade against Long Watch; Squall Skiff is weak without its bonus; three-card lines are not described in Combos; first-game tips do not mention the conditional keywords.
+- The other browser suites were run at 390×844 only this round (`browser` at 1440×900); only `resound-browser` ran at all five sizes.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/resound-browser.mjs http://127.0.0.1:8765/ 390 844 [screenshot dir]`. `tests/recipe-duel-browser.mjs` now knows six recipes; a seventh argument picks one by part of its ID (`anvil`, `reed`).
+
+### Next concrete task
+
+Round 13 follows a new Codex review if one is in `docs/`. Otherwise, from the player feedback: bring the outlying lists closer (Slow Forge down; Bellstorm, Deep Ledger and Quick Hands up), teach the bot to hold a conditional card or a spell when its partner is one turn away, add a challenge that chains two keywords, and give draws, heals and Last Lights the same level of effect that spells and buffs now have.

@@ -126,6 +126,17 @@ export const PUZZLES = Object.freeze([
     solution: [{ play: 'N03' }, { play: 'K15' }, { attack: 'f0', target: 'eh' }, { attack: 'f1', target: 'eh' }],
     trap: [{ play: 'K15' }, { play: 'N03' }, { attack: 'f0', target: 'e0' }, { attack: 'f1', target: 'e0' }],
   },
+  // Round 12: Resound. The reverse of Second Voice: here the minion has to come before the spells.
+  {
+    id: 'ring-twice', title: 'Ring Twice', level: 2, goal: 'win',
+    brief: 'Defeat Oru this turn. He has 7 health and no Guard.',
+    hint: 'Anvil Chorister answers every spell you play while she is in play, and only then. Your Beetle hits for 5 with Quick Temper; she has to supply the rest.',
+    keepers: ['iva', 'oru'], mana: 5,
+    me: { hand: ['K02', 'N03', 'K16'], board: ['N05'] },
+    foe: { hero: { hp: 7 } },
+    solution: [{ play: 'K16' }, { play: 'K02', target: 'f0' }, { play: 'N03' }, { attack: 'f0', target: 'eh' }],
+    trap: [{ play: 'K02', target: 'f0' }, { play: 'N03' }, { play: 'K16' }, { attack: 'f0', target: 'eh' }],
+  },
 ]);
 export const PUZZLE_IDS = Object.freeze(PUZZLES.map((p) => p.id));
 export const puzzleById = (id) => PUZZLES.find((p) => p.id === id) || null;

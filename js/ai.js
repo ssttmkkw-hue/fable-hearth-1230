@@ -80,6 +80,8 @@ function minionValue(m) {
   if (m.guard) v += 0.6 + m.hp * 0.15;
   if (m.shell) v += 0.7 + m.atk * 0.3;
   if (def.lastLight) v += 0.8;
+  // a Resound minion keeps paying for as long as it stays in play
+  if (def.resound) v += 1.2;
   return v;
 }
 const cardValue = (id) => (id === 'BELL' ? 0.3 : 0.6 + CARDS[id].cost * 0.22);
@@ -335,16 +337,24 @@ function reach(s, pl, root) {
       }
     }
   }
+  // every spell still in hand is answered by each Resound minion that hits the keeper (or one that could still be played)
+  const spellsHeld = p.hand.filter((c) => root.hand.has(c.iid) && CARDS[c.id].type === 'spell').length;
+  const ringers = [...p.board.map((m) => m.id), ...p.hand.filter((c) => root.hand.has(c.iid)).map((c) => c.id)];
+  for (const id of ringers) for (const op of CARDS[id].resound || []) if (op.op === 'damage' && op.who === 'enemyHero') dmg += op.n * spellsHeld;
   if (!p.powerUsed && KEEPERS[p.keeper].power.ops[0].op === 'damage') dmg += KEEPERS[p.keeper].power.ops[0].n;
   return dmg + (ready ? single + each * ready : 0);
 }
 const SLIP_REACH = (def) => !!def.slipstream && def.slipstream.some((op) => op.op === 'damage' && op.who === 'enemyHero');
+const RES_REACH = (def) => !!def.resound && def.resound.some((op) => op.op === 'damage' && op.who === 'enemyHero');
 const lethalUseful = (s, pl, a) => {
   if (a.type !== 'play') return true;
   const p = s.players[pl], def = CARDS[p.hand.find((c) => c.iid === a.card).id];
   // any spell, however small, may be the one that switches on a Slipstream finisher still in hand
   if (def.type === 'spell' && !p.spells && p.hand.some((c) => c.iid !== a.card && SLIP_REACH(CARDS[c.id]))) return true;
   if (def.type === 'minion' && SLIP_REACH(def)) return true;
+  // with a Resound minion that hits the keeper in play or in hand, every spell is damage and so is the minion
+  if (def.type === 'minion' && RES_REACH(def)) return true;
+  if (def.type === 'spell' && (p.board.some((m) => RES_REACH(CARDS[m.id])) || p.hand.some((c) => RES_REACH(CARDS[c.id])))) return true;
   if (def.type === 'spell') return ![...def.spell, ...(def.salvage || [])].every((op) => op.op === 'heal' || op.op === 'armor' || op.op === 'draw' || op.op === 'summon' || op.op === 'grant');
   return !!def.arrival || def.kw.includes('surge');
 };

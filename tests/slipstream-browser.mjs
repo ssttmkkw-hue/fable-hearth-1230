@@ -155,7 +155,7 @@ await page.reload({ waitUntil: 'load' });
 const tap = async (sel) => { await page.waitForSelector(sel, { visible: true }); await get((s) => { const el = document.querySelector(s); el.scrollIntoView({ block: 'center' }); el.click(); }, sel); await wait(120); };
 await tap('#btn-decks');
 const rec = await get(() => [...document.querySelectorAll('#recipes .recipe-card')].map((c) => ({ text: c.textContent, w: c.getBoundingClientRect().width })));
-check(rec.length === 10 && rec.some((r) => /Bellstorm/.test(r.text)) && rec.some((r) => /Rainwake Choir/.test(r.text)), 'ten recipes with both Slipstream lists: ' + rec.length);
+check(rec.length === 12 && rec.some((r) => /Bellstorm/.test(r.text)) && rec.some((r) => /Rainwake Choir/.test(r.text)), 'twelve recipes with both Slipstream lists: ' + rec.length);
 check(rec.every((r) => r.w <= +W), 'recipe cards fit the screen');
 check(await get(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll on the deck shelf');
 await get(() => [...document.querySelectorAll('#recipes .recipe-card')].find((c) => /Rainwake Choir/.test(c.textContent)).scrollIntoView({ block: 'center' }));
@@ -166,7 +166,7 @@ const editRecipe = async (name) => {
 };
 await editRecipe('Rainwake Choir');
 check(await get(() => document.body.dataset.screen === 'editor'), 'Copy and edit opens the editor');
-check(await get(() => document.querySelectorAll('.tile').length) === 42, 'Oru sees 27 commons + 15 Tide cards: ' + await get(() => document.querySelectorAll('.tile').length));
+check(await get(() => document.querySelectorAll('.tile').length) === 44, 'Oru sees 28 commons + 16 Tide cards: ' + await get(() => document.querySelectorAll('.tile').length));
 const arts = await get(() => ['N26', 'T14'].map((id) => { const t = document.querySelector(`.tile[data-id="${id}"]`); const svg = t && t.querySelector('svg'); return { id, ok: !!svg, len: svg ? svg.innerHTML.length : 0, rules: t ? t.querySelector('.c-rules').innerHTML : '' }; }));
 check(arts.every((a) => a.ok && a.len > 1500 && /<b>Slipstream<\/b>/.test(a.rules)) && arts[0].len !== arts[1].len, 'the new cards have their own art and a bold keyword: ' + JSON.stringify(arts.map((a) => a.len)));
 const wide = +W >= 900;

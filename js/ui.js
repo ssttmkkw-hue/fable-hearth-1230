@@ -831,7 +831,7 @@ async function sweepRows(ids, cls) {
       { duration: dur(320), easing: 'ease-in-out', fill: 'forwards' });
     after(() => n.remove(), dur(320) + 60);
   }
-  SND.cue(cls === 'coal' ? 'coal' : 'wave');
+  if (cls === 'coal' || cls === 'water') SND.cue(cls === 'coal' ? 'coal' : 'wave');
   await sleep(250);
 }
 async function lunge(src, target) {
@@ -915,6 +915,10 @@ async function burnCard(ev) {
 
 /** For a Salvage card in hand: one line saying whether the bonus would happen if it were played now. */
 function salvageNote(def) {
+  if (def.type === 'spell' && G.view && !def.generated) {
+    const n = G.view.phase === 'main' && G.view.active === G.human ? E.resounders(G.view, G.human).length : 0;
+    if (n) return `<p class="res-note on">${T.resNote(n)}</p>`;
+  }
   const c = condOf(def);
   if (!c || !G.view) return '';
   const on = c.ready(G.view, G.human);
@@ -933,6 +937,34 @@ function ribbonPass(pt, width = 120, ms = 520) {
   const n = fxNode('slip-ribbon', pt.x, pt.y, dur(ms) + 60);
   n.style.setProperty('--w', Math.round(width) + 'px');
   n.style.animationDuration = dur(ms) + 'ms';
+}
+/** Resound's own shape: paired sound arcs that open to the left and right of the point and are gone. */
+function echoArcs(pt, width = 80, ms = 520) {
+  if (!pt || reduced.matches) return;
+  const n = fxNode('res-echo', pt.x, pt.y, dur(ms) + 220, '<b></b><b></b><b></b>');
+  n.style.setProperty('--w', Math.round(width) + 'px');
+  n.style.setProperty('--ms', dur(ms) + 'ms');
+}
+/**
+ * Every spell leaves a mark over the channel as it is cast: a turning copper triangle for Kiln, widening
+ * water ovals for Tide, a brass ring for the commons, larger for dearer spells. Decoration only.
+ */
+function spellSigil(crew, cost) {
+  if (reduced.matches) return;
+  const c = center($('ribbon')), size = 64 + Math.min(cost, 7) * 9, ms = dur(560);
+  const n = fxNode('sigil ' + crew, c.x, c.y, ms + 80, '<b></b><b></b>');
+  n.style.setProperty('--z', size + 'px');
+  n.style.setProperty('--ms', ms + 'ms');
+  P.emit(c, crew, { mode: crew === 'kiln' ? 'up' : 'out', count: 5 + Math.min(cost, 6), spread: size * 0.5, ms: 380 });
+}
+/** A band of light crosses a row that is buffed together, and each minion in it lifts a few sparks as it passes. */
+function buffWave(ids, cls, crew) {
+  if (reduced.matches) return;
+  const toks = ids.map(elFor).filter((el) => el && el.parentNode.classList.contains('row'));
+  if (toks.length > 1) sweepRows(ids, cls);
+  toks.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).forEach((el, i) => {
+    after(() => { if (!el.isConnected) return; const c = center(el); P.emit({ x: c.x, y: c.y + el.offsetHeight * 0.2 }, crew, { mode: 'up', count: toks.length > 3 ? 3 : 4, spread: el.offsetWidth * 0.5, ms: 360 }); }, dur(60 + i * 60));
+  });
 }
 /** Flotilla's own shape: three small pennants that run up side by side and are gone. */
 function pennants(pt, width = 90, ms = 560) {
@@ -1078,6 +1110,7 @@ async function animate(ev) {
         after(() => node.remove(), dur(380) + 40);
         await sleep(300);
       } else { dismiss(node); await sleep(120); }
+      if (def.type === 'spell') spellSigil(def.crew, def.cost);
       if (def.type === 'spell' && def.cost >= 4) flare(def.crew === 'common' ? KEEPERS[ev.snap.players[ev.pl].keeper].crew : def.crew);
       // my first spell of the turn switches Slipstream on: a ribbon crosses each card in hand that uses it
       if (mine && def.type === 'spell' && ev.snap.phase === 'main' && ev.snap.players[me].spells === 1) {
@@ -1133,7 +1166,7 @@ async function animate(ev) {
       if (ev.n) { pop(ev.id, '+' + ev.n, 'heal'); flash(ev.id, 'mend'); burst(posOf(ev.id), 'drop', 6, 34, 420); SND.cue('heal'); }
       await sleep(380);
       break;
-    case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); ring(posOf(ev.id), 'steel', 380); SND.cue('armor'); await sleep(380); break;
+    case 'armor': show(ev.snap); pop(ev.id, `+${ev.n} armor`, 'armor'); ring(posOf(ev.id), 'steel', 380); P.emit(posOf(ev.id), 'common', { mode: 'in', count: 5 + Math.min(ev.n, 5), spread: 60, ms: 360 }); SND.cue('armor'); await sleep(380); break;
     case 'summon':
       show(ev.snap);
       ev.ids.forEach((id, i) => {
@@ -1151,10 +1184,11 @@ async function animate(ev) {
       // a lasting buff settles in gold; one that ends with the turn flares like a stoked coal and says so
       ev.ids.map(posOf).forEach((pt, i) => pop(ev.ids[i], ev.temp ? T.tempPop(ev.atk) : `+${ev.atk}${ev.hp ? '/+' + ev.hp : ''}`, ev.temp ? 'buff temp' : 'buff', i * 70, pt));
       flash(ev.ids, ev.temp ? 'stoke' : 'mend');
+      buffWave(ev.ids, ev.temp ? 'ember' : 'gold', ev.temp ? 'kiln' : KEEPERS[ev.snap.players[ev.pl].keeper].crew);
       SND.cue(ev.temp ? 'stoke' : 'buff');
       await sleep(360);
       break;
-    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, ev.kw.map((k) => T.kwPop[k]).join(' + '), 'buff'); ring(posOf(id), 'water', 420); }); flash(ev.ids, 'ward', 520); SND.cue('water'); await sleep(360); break;
+    case 'grant': show(ev.snap); ev.ids.forEach((id) => { pop(id, ev.kw.map((k) => T.kwPop[k]).join(' + '), 'buff'); ring(posOf(id), 'water', 420); P.emit(posOf(id), 'tide', { mode: 'in', count: ev.ids.length > 2 ? 4 : 6, spread: 44, ms: 340 }); }); flash(ev.ids, 'ward', 520); SND.cue('water'); await sleep(360); break;
     case 'mana': show(ev.snap); flash('mana-sweep', 'x', 400); SND.cue('mana'); await sleep(240); break;
     case 'deaths': {
       // desaturate and split into paper sparks over 260, then close the gap over 150 (in show)
@@ -1218,6 +1252,19 @@ async function animate(ev) {
       if (!ev.minion || reduced.matches) toast(entry.text);
       SND.cue('trigger');
       await sleep(320);
+      break;
+    }
+    case 'resound': {
+      // the minion that heard the spell rings: sound arcs open from it; the damage, buff or Wickling follows as its own event
+      show(ev.snap);
+      const at = posOf(ev.src), tok = elFor(ev.src);
+      echoArcs(at, (tok ? tok.offsetWidth : 60) * 1.9, 480);
+      if (at) P.emit(at, CARDS[ev.card].crew, { mode: 'out', count: 6, spread: 46, ms: 300 });
+      if (tok) pulse(tok, 'ringing', 520);
+      kwPop(null, 'resound', at);
+      if (reduced.matches) toast(entry.text);
+      SND.cue('trigger');
+      await sleep(300);
       break;
     }
     case 'flotilla': {
@@ -1378,6 +1425,8 @@ function render() {
       const el = h('button', `token crew-${def.crew}`, `<span class="t-frame"><span class="t-art">${cardArt(def)}</span><span class="t-shell"></span></span><span class="t-guard">${ICON.guard}</span><span class="t-zz">z<sup>z</sup></span><span class="t-atk"></span><span class="t-hp"></span>`);
       el.type = 'button';
       el.dataset.id = m.iid;
+      // a Resound minion wears two small sound arcs for as long as it is in play
+      if (def.resound) { el.classList.add('resound'); el.append(h('span', 't-res', '<i></i>')); }
       return el;
     }, (el, m) => {
       const def = CARDS[m.id], atk = E.atkOf(m);
@@ -1394,7 +1443,7 @@ function render() {
       c.toggle('dim', !!targets && !targets.includes(m.iid) && !(sel.source === m.iid));
       c.toggle('source', !!sel && sel.source === m.iid);
       if (!targets || !targets.includes(m.iid)) c.remove('aimed');
-      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
+      el.setAttribute('aria-label', `${mine ? 'Your' : 'Enemy'} ${def.name}, ${atk} attack${m.temp > 0 ? ` (${m.temp} of it this turn only)` : ''}, ${m.hp} health${m.guard ? ', Guard' : ''}${m.shell ? ', Shell' : ''}${def.resound ? ', Resound' : ''}${ready ? ', ready to attack' : ''}${targets && targets.includes(m.iid) ? ', legal target' : ''}`);
     });
   }
 
@@ -1404,6 +1453,7 @@ function render() {
 
   // hand
   const hand = $('hand');
+  const hearers = v.phase === 'main' && v.active === me ? E.resounders(v, me).length : 0;
   hand.style.setProperty('--n', Math.max(p.hand.length, 1));
   sync(hand, p.hand, (c) => c.iid, (c) => {
     const def = CARDS[c.id], el = makeCard(def, 'button');
@@ -1413,6 +1463,8 @@ function render() {
     // Salvage cards carry a marker that is hollow until one of your minions has died this turn
     const cond = condOf(def);
     if (cond) el.append(h('span', 'c-' + cond.cls, '<i></i>'));
+    // a spell carries a mark that shows only while one of my Resound minions is in play to answer it
+    if (def.type === 'spell') el.append(h('span', 'c-res', '<i></i>'));
     return el;
   }, (el, c) => {
     const ok = canAct && E.playInfo(v, me, c.iid).ok;
@@ -1426,6 +1478,13 @@ function render() {
         el.dataset[cond.cls] = on ? 'on' : 'off';
         if (cond.key === 'flotilla' && on && was === 'off') flotWake(el);
         el.setAttribute('aria-label', `${cardLabel(def)} ${on ? cond.label.on : cond.label.off}`);
+      }
+    }
+    if (def.type === 'spell') {
+      const live = hearers > 0;
+      if (el.classList.contains('res-live') !== live) {
+        el.classList.toggle('res-live', live);
+        if (!cond) el.setAttribute('aria-label', `${cardLabel(def)}${live ? ' ' + T.resLabel(hearers) : ''}`);
       }
     }
     el.classList.toggle('playable', ok);
@@ -1786,6 +1845,15 @@ function cancelDrag() {
   G.sel = null;
   if (G.state) render();
 }
+// Any button outside the table answers a press with a few ivory flecks, so menus and the deck editor feel as alive as the table.
+document.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button > 0 || !(e.target instanceof Element) || e.target.closest('#battle')) return;
+  const b = e.target.closest('button, [role="button"], summary');
+  if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+  const pt = { x: e.clientX, y: e.clientY };
+  P.ripple(pt, 'common', { top: true, ms: 260 });
+  P.emit(pt, 'common', { count: 4, spread: 28, ms: 240, top: true });
+}, { passive: true });
 battleEl.addEventListener('pointerdown', (e) => {
   lastInput = 'pointer';
   lastPointer = e.pointerType || 'mouse';

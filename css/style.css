@@ -1012,3 +1012,45 @@ details.r-last summary::-webkit-details-marker { display: none; }
 .pop.chain-5 { font-size: clamp(.92rem, 4.4vw, 1.22rem); background: linear-gradient(#fff0c0, #ffab52); box-shadow: 0 0 1em #ffc46bcc; }
 .pop.chain-6 { font-size: clamp(1.02rem, 4.9vw, 1.36rem); background: linear-gradient(#fff, #ffd76b 40%, #ff7f50); box-shadow: 0 0 1.4em #ffb24a; color: #2a1204; }
 @media (prefers-reduced-motion: reduce) { .card.flot-on .c-flot, .card.flot-wake { animation: none; } }
+
+/* ---------- Round 12: Resound, spell sigils, buff waves ---------- */
+/* On a Resound minion: two rose sound arcs over the top edge. Rose is used by no other keyword. */
+.t-res { position: absolute; left: 50%; top: -9%; width: 46%; height: 26%; translate: -50% 0; pointer-events: none; z-index: 3; filter: drop-shadow(0 1px 2px #000c); }
+.t-res::before, .t-res::after, .t-res i { content: ""; position: absolute; top: 0; bottom: 0; }
+.t-res i { left: 42%; width: 16%; border-radius: 50%; background: #fff0f8; box-shadow: 0 0 6px #ff7ab8; top: 22%; bottom: 22%; }
+.t-res::before { left: 6%; width: 30%; border: 2.5px solid #ff9ccb; border-right: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+.t-res::after { right: 6%; width: 30%; border: 2.5px solid #ff9ccb; border-left: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+.token.ringing { animation: res-ring .52s ease-out; }
+.token.ringing .t-frame { box-shadow: 0 0 0 3px #ffd0ea, 0 0 18px #ff7ab8; }
+@keyframes res-ring { 20% { rotate: -5deg; scale: 1.08; } 45% { rotate: 4deg; } 70% { rotate: -2deg; scale: 1.02; } }
+.res-echo { position: fixed; width: var(--w, 80px); height: var(--w, 80px); margin: calc(var(--w, 80px) * -.5) 0 0 calc(var(--w, 80px) * -.5); pointer-events: none; z-index: 6; }
+.res-echo b { position: absolute; inset: 22%; border-radius: 50%; border: 3px solid transparent; border-left-color: #ffd0ea; border-right-color: #ff8fc4; opacity: 0; filter: drop-shadow(0 0 5px #ff7ab8); animation: res-echo var(--ms, 520ms) cubic-bezier(.2, .8, .3, 1) both; }
+.res-echo b:nth-child(2) { animation-delay: calc(var(--ms, 520ms) * .18); }
+.res-echo b:nth-child(3) { animation-delay: calc(var(--ms, 520ms) * .36); }
+@keyframes res-echo { 0% { transform: scale(.35); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.9); opacity: 0; } }
+.pop.kw-resound { background: linear-gradient(100deg, #fff4fa, #ffc2e0 55%, #ff8fc4); border-color: #6b1242; }
+/* A spell in hand while a Resound minion of yours is in play: the same arcs, small, top right. */
+.c-res { display: none; position: absolute; top: -.45em; left: 50%; margin-left: -.85em; width: 1.7em; height: 1.2em; font-size: 1.1em; z-index: 3; pointer-events: none; filter: drop-shadow(0 0 .3em #ff7ab8) drop-shadow(0 .1em .15em #000c); }
+.card.res-live .c-res { display: block; animation: res-breathe 1.5s ease-in-out infinite; }
+.c-res::before, .c-res::after, .c-res i { content: ""; position: absolute; top: 0; bottom: 0; }
+.c-res i { left: 40%; width: 20%; top: 25%; bottom: 25%; border-radius: 50%; background: #fff0f8; }
+.c-res::before { left: 0; width: 32%; border: .16em solid #ff9ccb; border-right: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+.c-res::after { right: 0; width: 32%; border: .16em solid #ff9ccb; border-left: 0; border-top-color: transparent; border-bottom-color: transparent; border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+@keyframes res-breathe { 50% { scale: 1.18; } }
+.res-note { margin: .5em 0 0; padding: .45em .7em; border-radius: .6em; font-size: .88em; line-height: 1.35; border: 1px solid #ff9ccb; color: #fff0f8; background: #7a1c4a55; font-weight: 600; }
+.res-note.on::before { content: "\2713  "; color: #ffc2e0; }
+/* Spell sigil: drawn over the channel as a spell is cast, one shape per crew. */
+.sigil { position: fixed; width: var(--z, 90px); height: var(--z, 90px); margin: calc(var(--z, 90px) * -.5) 0 0 calc(var(--z, 90px) * -.5); pointer-events: none; z-index: 5; }
+.sigil b { position: absolute; inset: 0; opacity: 0; animation: sigil-a var(--ms, 560ms) cubic-bezier(.2, .8, .2, 1) both; }
+.sigil b:nth-child(2) { inset: 18%; animation-name: sigil-b; animation-delay: calc(var(--ms, 560ms) * .12); }
+.sigil.kiln b { clip-path: polygon(50% 2%, 98% 90%, 2% 90%, 50% 2%, 50% 14%, 13% 83%, 87% 83%, 50% 14%); background: linear-gradient(#fff0b8, #ffb347 45%, #ff5a2e); filter: drop-shadow(0 0 8px #ff7a2e); }
+.sigil.tide b { border: 3px solid #b8fff4; border-radius: 50% / 38%; box-shadow: 0 0 12px #36e0d0, inset 0 0 10px #36e0d077; }
+.sigil.tide b:nth-child(2) { border-style: dashed; border-color: #eafffb; }
+.sigil.common b { border: 3px double #ffe9a8; border-radius: 50%; box-shadow: 0 0 10px #ffd98a; }
+.sigil.common b:nth-child(2) { border-radius: 18%; border-style: solid; border-width: 2px; }
+@keyframes sigil-a { 0% { transform: scale(.3) rotate(-40deg); opacity: 0; } 30% { opacity: .95; } 70% { transform: scale(1) rotate(0deg); opacity: .8; } 100% { transform: scale(1.25) rotate(12deg); opacity: 0; } }
+@keyframes sigil-b { 0% { transform: scale(.3) rotate(60deg); opacity: 0; } 35% { opacity: .9; } 70% { transform: scale(1) rotate(0deg); opacity: .7; } 100% { transform: scale(.8) rotate(-20deg); opacity: 0; } }
+/* Row-wide buffs: a gold band for lasting ones, an ember band for those that end with the turn. */
+.sweep.gold b { background: linear-gradient(90deg, transparent, #ffe9a833 30%, #ffe27acc 78%, #fffbe6 92%, transparent); border-radius: 0 60% 60% 0 / 0 50% 50% 0; }
+.sweep.ember b { background: linear-gradient(90deg, transparent, #ff7a2e33 30%, #ff9a4acc 78%, #ffe0a8 92%, transparent); border-radius: 0 60% 60% 0 / 0 50% 50% 0; }
+@media (prefers-reduced-motion: reduce) { .card.res-live .c-res, .token.ringing { animation: none; } }

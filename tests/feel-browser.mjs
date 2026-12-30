@@ -91,7 +91,7 @@ await page.reload({ waitUntil: 'load' });
       fits: sheet.top >= -0.5 && sheet.bottom <= innerHeight + 0.5, okVisible: ok.bottom <= innerHeight + 0.5 && ok.height >= 44, page: document.documentElement.scrollHeight > innerHeight };
   });
   notes.help = help;
-  check(help.steps === 5 && help.kw === 10 && help.keys === 3, 'help content: ' + JSON.stringify(help));
+  check(help.steps === 5 && help.kw === 11 && help.keys === 3, 'help content: ' + JSON.stringify(help));
   check(help.fits && help.okVisible && !help.page, 'help sheet stays on screen with its button reachable: ' + JSON.stringify(help));
   await shot('help');
   await page.click('.help [data-close]');

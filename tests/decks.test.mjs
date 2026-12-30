@@ -88,7 +88,7 @@ test('names: trimmed, control characters removed, length capped, markup kept as 
 
 test('filters: search covers name, keyword and rules text; groups AND, choices OR; sorted by cost then name', () => {
   const f = (o, k = 'iva') => D.filterCards({ q: '', mana: [], source: [], type: [], kw: [], ...o }, k);
-  eq(f({}).length, 42); eq(f({}, 'oru').length, 42);
+  eq(f({}).length, 44); eq(f({}, 'oru').length, 44);
   assert.ok(f({}).every((id) => CARDS[id].crew !== 'tide'));
   const costs = f({}).map((id) => CARDS[id].cost);
   assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
@@ -100,8 +100,8 @@ test('filters: search covers name, keyword and rules text; groups AND, choices O
   assert.deepEqual(f({ kw: ['guard'], mana: [7] }), ['N23']);
   assert.deepEqual(f({ kw: ['guard', 'shell'], mana: [2] }), ['N06']);
   assert.deepEqual(f({ source: ['kiln'], type: ['spell'] }), ['K02', 'K13', 'K04', 'K05', 'K08', 'K10', 'K12']);
-  eq(f({ source: ['tide'] }).length, 15);            // other crew can be browsed when asked for
-  eq(f({ source: ['common', 'kiln'] }).length, 42);
+  eq(f({ source: ['tide'] }).length, 16);            // other crew can be browsed when asked for
+  eq(f({ source: ['common', 'kiln'] }).length, 44);
   assert.deepEqual(f({ kw: ['salvage'] }), ['K13', 'N25']); assert.deepEqual(f({ q: 'salvage' }, 'oru'), ['N25', 'T13']);
   eq(f({ mana: [7], type: ['spell'] }).length, 0);
   eq(f({ q: 'zzz' }).length, 0);

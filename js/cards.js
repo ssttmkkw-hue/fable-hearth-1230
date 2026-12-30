@@ -44,6 +44,8 @@ const common = [
   minion('N26', 'Squall Skiff', 3, 3, 2, 'Slipstream: Gain Shell.', { slipstream: [{ op: 'grant', who: 'self', kw: ['shell'] }] }),
   // Round 11: Flotilla. `flotilla` ops run after the card's own effect when its owner already had three or more minions in play.
   minion('N27', 'Pennant Runner', 2, 2, 1, 'Flotilla: Draw one.', { flotilla: [DRAW(1)] }),
+  // Round 12: Resound. `resound` ops run each time the minion's owner plays a spell while it is in play.
+  minion('N28', 'Tuning Crab', 2, 1, 3, 'Resound: Gain +1/+1.', { resound: [{ op: 'buff', who: 'self', atk: 1, hp: 1 }] }),
 ];
 
 const kiln = [
@@ -62,6 +64,7 @@ const kiln = [
   spell('K13', 'Cinder Net', 2, 'Deal 2 damage to an enemy minion. Salvage: Draw one.', [D(2)], { target: 'enemyMinion', salvage: [DRAW(1)] }),
   minion('K14', 'Furnace Soloist', 3, 3, 3, 'Slipstream: Deal 2 damage to the enemy hero.', { slipstream: [D(2, 'enemyHero')] }),
   minion('K15', 'Slag Drummer', 4, 4, 3, 'Flotilla: Deal 1 damage to all enemy minions.', { flotilla: [D(1, 'allEnemyMinions')] }),
+  minion('K16', 'Anvil Chorister', 3, 2, 4, 'Resound: Deal 1 damage to the enemy hero.', { resound: [D(1, 'enemyHero')] }),
 ];
 
 const tide = [
@@ -80,6 +83,7 @@ const tide = [
   minion('T13', 'Breakwater Keeper', 4, 3, 4, 'Guard. Salvage: Gain +2/+2.', { kw: ['guard'], salvage: [{ op: 'buff', who: 'self', atk: 2, hp: 2 }] }),
   minion('T14', 'Rainwake Conductor', 4, 3, 4, 'Slipstream: Give your other minions +1/+1.', { slipstream: [{ op: 'buff', who: 'otherFriendly', atk: 1, hp: 1 }] }),
   minion('T15', 'Tidewall Cantor', 4, 3, 4, 'Flotilla: Give your other minions Shell.', { flotilla: [{ op: 'grant', who: 'otherFriendly', kw: ['shell'] }] }),
+  minion('T16', 'Reed Piper', 3, 2, 4, 'Resound: Summon a Wickling.', { resound: [SUMMON(1)] }),
 ];
 
 // Generated designs: never collectible, never count toward the collectible total.
@@ -186,6 +190,17 @@ export const RECIPES = Object.freeze({
     blurb: 'Lantern Tender, Wick Basket and Night Ferry put three minions down; Tidewall Cantor then gives every one of them a Shell and Pennant Runner draws. Highwind Muster makes the shelled row permanent. Slow to start and short of answers to one large minion.',
     cards: twice('N03 N07 N16 N20 N22 N27 T01 T03 T05 T07 T08 T15'),
   },
+  // Round 12: the two Resound lists. Measured 47% and 55% against the twelve earlier lists (docs/progress.md, round 12).
+  'recipe-iva-anvil': {
+    id: 'recipe-iva-anvil', keeper: 'iva', name: 'Anvil Chorus', style: 'Kiln resound',
+    blurb: 'Minion first, spells second: land Anvil Chorister or Tuning Crab, then every Quick Temper, Spark Tongs, Tin Parade and Gong is answered with 1 damage to the keeper or +1/+1 on the Crab. Lose the Resound minions early and the spells are only spells.',
+    cards: twice('K16 N28 K01 K03 K06 K09 N16 K11 K04 K05 K02 K10'),
+  },
+  'recipe-oru-reed': {
+    id: 'recipe-oru-reed', keeper: 'oru', name: 'Reedsong', style: 'Tide resound',
+    blurb: 'Reed Piper adds a Wickling for every spell and Tuning Crab grows with each one. Protect them behind Tidal Locksmith, feed them Chalk, Rain Ledger and Sluice Gate, and let Highwind Muster lift the whole row. Few spells: spend each one while a Resound minion is watching.',
+    cards: twice('T16 N28 T03 T07 N06 N16 T09 T10 N04 T05 T08 N22'),
+  },
 });
 export const STYLES = Object.freeze({ 'preset-iva': 'Kiln aggro', 'preset-oru': 'Tide control' });
 
@@ -197,5 +212,6 @@ export const KEYWORDS = Object.freeze({
   lastLight: { name: 'Last Light', text: 'Happens once when this minion is destroyed.' },
   salvage: { name: 'Salvage', text: 'A bonus you get if one of your minions died earlier this turn. Trade first, then play the card.' },
   slipstream: { name: 'Slipstream', text: 'A bonus you get if you played a spell earlier this turn. Spell first, then this card.' },
+  resound: { name: 'Resound', text: 'Happens each time you play a spell while this minion is in play. Minion first, then your spells.' },
   flotilla: { name: 'Flotilla', text: 'A bonus you get if you already have three or more minions in play. Build the row first, then this card.' },
 });
