@@ -16,8 +16,53 @@ const params = new URLSearchParams(location.search);
 const AUTO = params.get('auto') === '1';
 const SPEED = Math.max(0.05, +params.get('speed') || 1);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const dur = (n) => (reduced.matches ? Math.min(n, 80) : n) / SPEED;
-const sleep = (n) => new Promise((r) => setTimeout(r, dur(n)));
+/** Player setting: quick playback shortens every beat, mostly felt on the opponent's turn. */
+let quick = 1;
+const dur = (n) => (reduced.matches ? Math.min(n, 80) : n) / (SPEED * quick);
+// Pacing never depends on one clock. Every wait is armed on a timer and is also checked from
+// animation frames, and whichever notices first releases it:
+// browsers may delay chained timers by a minute on a long-lived or backgrounded page while frames
+// still run, and frames stop on a hidden page while timers still run. While the page is hidden
+// playback does not wait at all.
+const pending = new Set();
+let beat = performance.now(), pumping = false, lastPump = 0, frameQueued = false, frameAt = 0;
+// One frame request at a time: the interval below also calls pump when frames are slow, and that
+// must not start a second chain of frames beside the first.
+function nextFrame() {
+  if (frameQueued) return;
+  frameQueued = true; frameAt = performance.now();
+  requestAnimationFrame(() => { frameQueued = false; pump(); });
+}
+function pump() {
+  const now = lastPump = performance.now();
+  for (const e of [...pending]) {
+    if (now < e.at) continue;
+    pending.delete(e); clearTimeout(e.t);
+    // A wait released late (a frozen page waking up) is still progress, not a lost wait.
+    if (e.sleep) beat = now;
+    try { e.fn(); } catch (err) { console.error('timer', err); }
+  }
+  watchdog(now);
+  pumping = pending.size > 0 || tableLocked();
+  if (pumping) nextFrame();
+}
+/** Run fn after ms on whichever clock gets there first. Returns a handle for cancelAfter. */
+function after(fn, ms) {
+  const e = { fn, at: performance.now() + Math.max(0, ms || 0), t: 0 };
+  e.t = setTimeout(() => { if (pending.delete(e)) { if (e.sleep) beat = performance.now(); try { fn(); } catch (err) { console.error('timer', err); } } }, ms);
+  pending.add(e);
+  if (!pumping) { pumping = true; nextFrame(); }
+  return e;
+}
+function cancelAfter(e) { if (e && pending.delete(e)) clearTimeout(e.t); }
+function sleep(n) {
+  beat = performance.now();
+  if (document.hidden) return Promise.resolve();
+  return new Promise((r) => { const e = after(r, dur(n)); e.sleep = true; });
+}
+function flushSleeps() {
+  for (const e of [...pending]) if (e.sleep) { cancelAfter(e); e.fn(); }
+}
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const desktop = matchMedia('(min-width: 1100px) and (min-height: 620px)');
 /** Last input family, so keyboard players get focus moved for them and pointer players do not. */
@@ -26,9 +71,13 @@ let drag = null;
 
 const G = {
   ai: {}, state: null, view: null, busy: true, sel: null, human: 0, matchId: 0,
-  log: [], names: {}, actions: [], seed: 0, resultShown: false,
+  log: [], names: {}, actions: [], seed: 0, resultShown: false, recoveries: 0, away: false,
 };
-window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; },
+window.__wh = { get ai() { return G.ai; }, get state() { return G.state; }, get seed() { return G.seed; }, get actions() { return G.actions; }, get busy() { return G.busy; }, get log() { return G.log; }, get recoveries() { return G.recoveries; }, get dbg() { return { waiting: pending.size, beatAge: Math.round(performance.now() - beat), pumping, sincePump: Math.round(performance.now() - lastPump), id: G.matchId, quick, hidden: document.hidden }; },
+  // development diagnostics: lose every pending wait, as if their callbacks were never delivered
+  dropWaits() { for (const e of pending) clearTimeout(e.t); pending.clear(); },
+  // the match record: replaying these actions on a match created from this seed and these lists gives the same result
+  record() { return G.state ? { seed: G.seed, first: G.state.first, decks: G.state.players.map((p) => ({ keeper: p.keeper, name: p.deckName })), actions: G.actions.slice() } : null; },
   // development diagnostics: re-render after a test mutates the match directly
   refresh() { G.view = G.state; G.busy = false; G.sel = null; render(); },
   // development diagnostics: submit an action through the same path as the table controls
@@ -44,6 +93,7 @@ window.__wh.lib = LIB;
 // ---------- sound ----------
 // Audio starts on the first gesture. The mute preference persists with the other settings.
 SND.setMuted(LIB.settings.muted);
+quick = LIB.settings.quick ? 1.7 : 1;
 window.__wh.audio = SND;
 for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => SND.unlock(), { capture: true, passive: true });
 function renderSound() {
@@ -64,6 +114,20 @@ function toggleSound() {
   SND.cue('brass');
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-sound]')) toggleSound(); });
+function renderSpeed() {
+  for (const b of document.querySelectorAll('[data-speed]')) {
+    b.setAttribute('aria-pressed', String(!!LIB.settings.quick));
+    b.textContent = LIB.settings.quick ? T.speedQuick : T.speedNormal;
+  }
+}
+function toggleSpeed() {
+  LIB.settings.quick = !LIB.settings.quick;
+  quick = LIB.settings.quick ? 1.7 : 1;
+  LIB.saveSettings();
+  renderSpeed();
+  SND.cue('tick');
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-speed]')) toggleSpeed(); });
 /** A refused action: say why, with a distinct low cue when mana is the reason. */
 function deny(reason) { toast(reasonText(reason)); SND.cue(reason === 'mana' ? 'lowmana' : 'deny'); }
 
@@ -189,7 +253,7 @@ function openMulligan() {
   };
   ok.onclick = confirm;
   openSheet(n, { dismiss: false, cls: 'wide', label: T.mulliganTitle });
-  if (AUTO) setTimeout(confirm, 50);
+  if (AUTO) after(confirm, 50);
 }
 
 /** Submit a human action. Rejected actions change nothing. */
@@ -202,11 +266,61 @@ async function run(action) {
   G.sel = null;
   G.busy = true;
   const id = G.matchId;
-  await playEvents(r.events, id);
-  if (id !== G.matchId) return true;
-  settle();
+  try {
+    await playEvents(r.events, id);
+    if (id !== G.matchId) return true;
+    settle();
+  } catch (err) { if (id === G.matchId) recover('run', err); }
   return true;
 }
+
+/**
+ * Bring the table back in line with the rules state. The match itself is never behind: every
+ * action is resolved by the engine before anything is shown, so the worst a presentation
+ * failure can do is leave the picture and the input lock stale. This drops whatever playback
+ * was in flight, shows the current position and hands the turn to whoever holds it.
+ */
+function recover(why, err) {
+  if (!G.state) return;
+  console.warn('table recovered:', why, err || '');
+  G.recoveries++;
+  G.matchId++;
+  flushSleeps();
+  clearFx();
+  $('banner').className = '';
+  beat = performance.now();
+  try { settle(); } catch (e) { console.error('recover', e); }
+}
+// Watchdog: playback marks time at every beat. Silence while the table is locked means the
+// chain of waits was lost, so the table is resynchronised. It is checked from frames and from a
+// plain interval, so one stalled clock cannot disable it.
+function tableLocked() {
+  const s = G.state;
+  return !!s && G.busy && !document.hidden && s.phase !== 'mulligan' && !(s.phase === 'over' && G.resultShown);
+}
+function watchdog(now) {
+  if (!tableLocked()) { beat = now; return; }
+  if (now - beat > 4000 + 3000 / (SPEED * quick)) recover('watchdog');
+}
+// If frames have gone quiet while something is waiting, the interval does the pumping itself.
+setInterval(() => {
+  const now = performance.now();
+  if (frameQueued && now - frameAt > 1000) frameQueued = false; // that frame is not coming soon; allow another request
+  if ((pending.size || tableLocked()) && now - lastPump > 200) pump();
+}, 250);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    cancelDrag();
+    // Finish the playback in flight without waiting; the ledger keeps the full account.
+    if (G.state && G.busy && G.state.phase !== 'mulligan') G.away = true;
+    flushSleeps();
+  } else {
+    beat = performance.now();
+    clearFx();
+    if (G.state) { render(); if (G.away && !G.resultShown) toast(T.whileAway); }
+    G.away = false;
+  }
+});
 
 // After any resolved batch: show the result, hand over to the bot, or unlock input.
 function settle() {
@@ -220,7 +334,11 @@ function settle() {
 }
 
 async function botLoop() {
-  const id = G.matchId, s = G.state;
+  const id = G.matchId;
+  try { await botTurns(id); } catch (err) { if (id === G.matchId) recover('bot', err); }
+}
+async function botTurns(id) {
+  const s = G.state;
   G.busy = true;
   render();
   let n = 0;
@@ -230,7 +348,7 @@ async function botLoop() {
     const seat = s.active;
     let a = { type: 'end' };
     // The search is bounded by node budgets and, here, by wall time; any failure falls back to End Turn.
-    if (n++ <= 60) { try { a = chooseAction(s, seat, { timeMs: 80, stats: G.ai }); } catch (err) { console.error('bot', err); } }
+    if (n++ <= 60) { try { a = chooseAction(s, seat, { timeMs: 90, stats: G.ai }); } catch (err) { console.error('bot', err); } }
     if (a.type === 'attack') {
       setStatus('intent', T.intent(cap(nameOf(a.source)), nameOf(a.target)));
       await sleep(340);
@@ -253,7 +371,9 @@ async function playEvents(events, id) {
   for (const ev of events) {
     if (id !== G.matchId) return;
     // The rules state is already final. A failed cue is reported and skipped; it must never strand the turn.
-    try { await animate(ev); } catch (err) { console.error('playback', ev.t, err); G.view = ev.snap; }
+    try {
+      if (document.hidden) { logEvent(ev); G.view = ev.snap; } else await animate(ev);
+    } catch (err) { console.error('playback', ev.t, err); G.view = ev.snap; }
   }
   if (id === G.matchId) clearMarks();
 }
@@ -321,7 +441,7 @@ function fxNode(cls, x, y, ms, html) {
   const n = h('i', cls, html);
   n.style.left = x + 'px'; n.style.top = y + 'px';
   $('fx').append(n);
-  setTimeout(() => n.remove(), ms);
+  after(() => n.remove(), ms);
   return n;
 }
 function ring(pt, cls, ms = 420) {
@@ -352,7 +472,7 @@ function carry(node, toEl, travel = 240, squash = 120) {
     { translate: at, scale: String(sc * 1.06), opacity: 1, offset: travel / total, easing: 'ease-in' },
     { translate: at, scale: String(sc * 0.82), opacity: 0 },
   ], { duration: dur(total), fill: 'forwards' });
-  setTimeout(() => node.remove(), dur(total) + 40);
+  after(() => node.remove(), dur(total) + 40);
 }
 /** A loose copy of a hand card at a screen point, used while it travels. */
 function flyer(def, from) {
@@ -380,7 +500,7 @@ function pop(id, text, cls, delay = 0, at = null) {
   n.style.animationDuration = Math.max(dur(620), 250) + 'ms';
   $('fx').append(n);
   n.addEventListener('animationend', () => n.remove());
-  setTimeout(() => n.remove(), 2500);
+  after(() => n.remove(), 2500);
 }
 /** Restart a short CSS flash on one or many elements with a single forced reflow. */
 function flash(ids, cls, time = 420) {
@@ -389,7 +509,7 @@ function flash(ids, cls, time = 420) {
   for (const el of els) el.classList.remove(cls);
   void els[0].offsetWidth;
   for (const el of els) el.classList.add(cls);
-  setTimeout(() => { for (const el of els) el.classList.remove(cls); }, time);
+  after(() => { for (const el of els) el.classList.remove(cls); }, time);
 }
 function popHits(hits) {
   let big = false;
@@ -450,7 +570,7 @@ async function sweepRows(ids, cls) {
     $('fx').append(n);
     n.firstChild.animate([{ transform: 'translateX(-100%)', opacity: 0.2 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.75 }, { transform: `translateX(${w}px)`, opacity: 0 }],
       { duration: dur(320), easing: 'ease-in-out', fill: 'forwards' });
-    setTimeout(() => n.remove(), dur(320) + 60);
+    after(() => n.remove(), dur(320) + 60);
   }
   SND.cue(cls === 'coal' ? 'coal' : 'wave');
   await sleep(250);
@@ -470,7 +590,7 @@ async function lunge(src, target) {
     { transform: `translate(${dx * 0.78}px,${dy * 0.78}px) scale(1.1)`, offset: 215 / 370, easing: EASE },
     { transform: 'translate(0,0)' },
   ], { duration: dur(370) });
-  setTimeout(() => { an.cancel(); a.classList.remove('lunging'); }, dur(370) + 30);
+  after(() => { an.cancel(); a.classList.remove('lunging'); }, dur(370) + 30);
   await sleep(170);
 }
 /** Opposing plays are shown face-up long enough to read; the full text is in the ledger. */
@@ -485,7 +605,7 @@ async function reveal(ev) {
 function dismiss(node) {
   if (!node) return;
   node.classList.add('out');
-  setTimeout(() => node.remove(), 220);
+  after(() => node.remove(), 220);
 }
 let bannerTimer = 0;
 function banner(text, mine) {
@@ -493,8 +613,8 @@ function banner(text, mine) {
   b.textContent = text;
   b.className = 'show ' + (mine ? 'mine' : 'theirs');
   b.style.animationDuration = Math.max(dur(760), 200) + 'ms';
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { b.className = ''; }, Math.max(dur(780), 200));
+  cancelAfter(bannerTimer);
+  bannerTimer = after(() => { b.className = ''; }, Math.max(dur(780), 200));
 }
 /** Local draw: the card leaves the deck face-down, turns over midway and settles into the fan. */
 function flyDraw(iid) {
@@ -512,7 +632,7 @@ function flyDraw(iid) {
     { translate: '0 0', scale: '1 1' },
   ], opt);
   back.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.51 }, { opacity: 0 }], opt);
-  setTimeout(() => { back.remove(); el.classList.remove('flying'); }, dur(300) + 20);
+  after(() => { back.remove(); el.classList.remove('flying'); }, dur(300) + 20);
 }
 /** Opposing draws stay face-down: a card back slides from their deck chip to their hand chip. */
 function flyBack() {
@@ -564,7 +684,7 @@ async function animate(ev) {
         if (tok && node && !reduced.matches) {
           // spread 140 (in show), carry 240, compress into the token 120, then a brass or water ripple
           tok.style.animationDelay = dur(250) + 'ms';
-          setTimeout(() => { tok.style.animationDelay = ''; }, dur(250) + 400);
+          after(() => { tok.style.animationDelay = ''; }, dur(250) + 400);
           carry(node, tok);
           await sleep(300);
         } else { dismiss(node); await sleep(120); }
@@ -576,7 +696,7 @@ async function animate(ev) {
         const c = center($('ribbon')), r = node.getBoundingClientRect();
         node.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: `${c.x - (r.left + r.width / 2)}px ${c.y - (r.top + r.height / 2) + 30}px`, scale: '1.25', opacity: 1, offset: 0.6 }, { translate: `${c.x - (r.left + r.width / 2)}px ${c.y - (r.top + r.height / 2)}px`, scale: '1.4', opacity: 0 }],
           { duration: dur(380), easing: 'ease-in-out', fill: 'forwards' });
-        setTimeout(() => node.remove(), dur(380) + 40);
+        after(() => node.remove(), dur(380) + 40);
         await sleep(300);
       } else { dismiss(node); await sleep(120); }
       break;
@@ -585,7 +705,9 @@ async function animate(ev) {
     case 'attack': show(ev.snap); await lunge(ev.src, ev.target); break;
     case 'damage': {
       const hits = ev.hits.filter(Boolean);
-      const cls = ev.snap.players[ev.pl].keeper === 'iva' ? 'coal' : 'water';
+      // the projectile follows the card's crew; commons and powers follow the keeper who used them
+      const crew = ev.card && CARDS[ev.card].crew !== 'common' ? CARDS[ev.card].crew : KEEPERS[ev.snap.players[ev.pl].keeper].crew;
+      const cls = crew === 'tide' ? 'water' : 'coal';
       if (!ev.combat) {
         const ids = hits.map((x) => x.id);
         if (ids.filter((id) => id[0] !== 'h').length > 1) await sweepRows(ids, cls);
@@ -593,7 +715,7 @@ async function animate(ev) {
       }
       show(ev.snap);
       popHits(hits);
-      if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400); }
+      if (hits.some((x) => x.n >= 4 && x.id[0] === 'h') && !reduced.matches) { const b = $('battle'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); after(() => b.classList.remove('shake'), 400); }
       await sleep(ev.combat ? 340 : 400);
       break;
     }
@@ -644,7 +766,7 @@ async function animate(ev) {
     }
     case 'trigger': {
       const m = marks.get(ev.src);
-      if (m) { m.el.classList.add('fire'); SND.cue('brass'); setTimeout(() => { m.el.remove(); }, dur(700)); }
+      if (m) { m.el.classList.add('fire'); SND.cue('brass'); after(() => { m.el.remove(); }, dur(700)); }
       await sleep(m ? 260 : 140);
       break;
     }
@@ -778,7 +900,7 @@ function render() {
       const def = CARDS[m.id], atk = E.atkOf(m);
       const ready = mine && canAct && E.attackInfo(v, m.iid).ok;
       const a = el.querySelector('.t-atk'), hp = el.querySelector('.t-hp');
-      a.textContent = atk; hp.textContent = m.hp;
+      a.textContent = atk; hp.textContent = Math.max(0, m.hp);
       a.className = 't-atk' + (atk > def.atk ? ' up' : '');
       hp.className = 't-hp' + (m.hp < m.maxHp ? ' hurt' : m.maxHp > def.hp ? ' up' : '');
       const c = el.classList;
@@ -1115,7 +1237,7 @@ function dropDrag(e) {
 }
 function cancelDrag() {
   press = null;
-  clearTimeout(pressTimer);
+  cancelAfter(pressTimer);
   if (!drag) return;
   const d = drag;
   drag = null;
@@ -1126,11 +1248,11 @@ function cancelDrag() {
 }
 battleEl.addEventListener('pointerdown', (e) => {
   lastInput = 'pointer';
-  clearTimeout(pressTimer);
+  cancelAfter(pressTimer);
   longFired = false;
   if (!e.isPrimary || e.button > 0 || drag) return;
   const tok = e.target.closest('.token');
-  if (tok) pressTimer = setTimeout(() => { longFired = true; press = null; inspectMinion(tok.dataset.id); }, 480);
+  if (tok) pressTimer = after(() => { longFired = true; press = null; inspectMinion(tok.dataset.id); }, 480);
   const src = dragSource(e);
   press = src ? { ...src, x0: e.clientX, y0: e.clientY, pid: e.pointerId } : null;
 });
@@ -1138,17 +1260,17 @@ battleEl.addEventListener('pointermove', (e) => {
   if (press && e.pointerId === press.pid) {
     if (!drag) {
       if (Math.hypot(e.clientX - press.x0, e.clientY - press.y0) < 9) return;
-      clearTimeout(pressTimer);
+      cancelAfter(pressTimer);
       startDrag(e);
     }
     moveDrag(e);
     return;
   }
-  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressTimer);
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) cancelAfter(pressTimer);
   if (e.pointerType === 'mouse' && G.sel && G.sel.mode === 'target') { aim.x = e.clientX; aim.y = e.clientY; aim.focusEl = null; updateTether(); }
 });
 battleEl.addEventListener('pointerup', (e) => {
-  clearTimeout(pressTimer);
+  cancelAfter(pressTimer);
   if (longFired) { longFired = false; swallow = performance.now() + 350; }
   if (drag && e.pointerId === drag.pid) dropDrag(e);
   else if (press && e.pointerId === press.pid) press = null;
@@ -1156,7 +1278,7 @@ battleEl.addEventListener('pointerup', (e) => {
 battleEl.addEventListener('pointercancel', () => cancelDrag());
 // Touch pointers start captured by the pressed child; moving capture to the source fires this for the child, which is not a cancel.
 battleEl.addEventListener('lostpointercapture', (e) => { if (drag && e.target === drag.el && e.pointerId === drag.pid) cancelDrag(); });
-battleEl.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+battleEl.addEventListener('pointerleave', () => cancelAfter(pressTimer));
 battleEl.addEventListener('contextmenu', (e) => { if (e.target.closest('.token,.card')) e.preventDefault(); });
 // passive inspection in the desktop rail
 battleEl.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && !drag) railShow(e.target.closest('.token, .card.in-hand, .hero')); });
@@ -1256,10 +1378,9 @@ document.addEventListener('keydown', (e) => {
 let resizeTimer = 0;
 addEventListener('resize', () => {
   cancelDrag();
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => { if (G.state && document.body.dataset.screen === 'battle') render(); }, 80);
+  cancelAfter(resizeTimer);
+  resizeTimer = after(() => { if (G.state && document.body.dataset.screen === 'battle') render(); }, 80);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) cancelDrag(); });
 
 // ---------- desktop rail inspection ----------
 function minionTags(m, def) {
@@ -1394,6 +1515,7 @@ function openMenu() {
   const n = h('div', 'menu', `<h2>${T.menu}</h2>
     <button class="btn" data-a="ledger">${T.ledger}</button>
     <button class="btn sound-row" type="button" data-sound="text"></button>
+    <button class="btn" type="button" data-speed></button>
     <button class="btn danger" data-a="concede">${T.concede}</button>
     <button class="btn" data-a="leave">${T.leave}</button>
     <button class="btn primary" data-a="close" data-focus>${T.close}</button>`);
@@ -1413,6 +1535,7 @@ function openMenu() {
   };
   openSheet(n, { cls: 'narrow', label: T.menu });
   renderSound();
+  renderSpeed();
 }
 async function concede() {
   const s = G.state;

@@ -234,7 +234,7 @@ function doOp(s, op, ctx) {
   switch (op.op) {
     case 'damage': {
       const hits = pick(op.who).map((id) => hit(s, id, op.n)).filter(Boolean);
-      if (hits.length) emit(s, { t: 'damage', hits, src: ctx.src, pl, fx: ctx.fx });
+      if (hits.length) emit(s, { t: 'damage', hits, src: ctx.src, pl, fx: ctx.fx, card: ctx.card });
       break;
     }
     case 'heal': {

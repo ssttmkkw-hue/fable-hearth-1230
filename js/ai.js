@@ -7,7 +7,7 @@ import { apply, clone, legalActions, other, availableMana, atkOf } from './engin
 
 const UNKNOWN = 'N05'; // placeholder identity for hidden cards; never inspected by the evaluator
 
-export const SEARCH = { width: 10, depth: 5, nodes: 2600, lethalNodes: 5000, lethalDepth: 12 };
+export const SEARCH = { width: 10, depth: 5, nodes: 2600, lethalNodes: 5000, lethalDepth: 12, replies: 6 };
 
 function localRng(seed) {
   let a = seed | 0;
@@ -52,8 +52,8 @@ export function chooseMulligan(s, pl) {
 // Iva leans on pressure, Oru on stabilising. `face` scales damage dealt to the enemy keeper,
 // `life` own survival, `board`/`foeBoard` the two rows.
 export const WEIGHTS = {
-  iva: { life: 0.5, face: 1.0, board: 1.0, foeBoard: 1.05, card: 0.9, low: 12, finish: 12 },
-  oru: { life: 0.85, face: 0.6, board: 1.1, foeBoard: 1.25, card: 1.1, low: 15, finish: 8 },
+  iva: { life: 0.5, face: 1.0, board: 1.0, foeBoard: 1.05, card: 0.9, low: 12, finish: 12, clock: 0.35 },
+  oru: { life: 0.85, face: 0.6, board: 1.1, foeBoard: 1.25, card: 1.1, low: 15, finish: 8, clock: 0.25 },
 };
 
 function minionValue(m) {
@@ -82,7 +82,7 @@ export function incoming(s, me) {
  * Score a position at the end of `me`'s own actions. `root` carries what was known when
  * planning began, so cards drawn inside the simulation count as unknown cards.
  */
-export function evaluate(s, me, root) {
+export function evaluate(s, me, root, replied = false) {
   if (s.phase === 'over') return s.winner === me ? 1e6 : s.winner === 'draw' ? -5e5 : -1e6;
   const p = s.players[me], o = s.players[other(me)];
   const w = WEIGHTS[p.keeper] || WEIGHTS.iva;
@@ -92,9 +92,17 @@ export function evaluate(s, me, root) {
   v -= Math.max(0, w.low - myLife) * 0.45;
   v += Math.max(0, w.finish - foeLife) * 0.4;
   // Survival against the counterattack that is already on the table.
-  const inc = incoming(s, me);
-  if (inc >= myLife) v -= 60;
-  else if (inc + 3 >= myLife) v -= 7;
+  // (Once the visible reply has been played out, that damage is already in the life totals.)
+  if (!replied) {
+    const inc = incoming(s, me);
+    if (inc >= myLife) v -= 60;
+    else if (inc + 3 >= myLife) v -= 7;
+  } else {
+    // What the row I keep can do on my next turn, and what the hidden hand might still add to theirs.
+    v += clock(s, me) * w.clock;
+    const burst = hiddenReach(o);
+    if (burst >= myLife) v -= 9 * w.life;
+  }
   // Fatigue that would finish me next turn is as good as lethal on board.
   if (!p.deck.length && p.fatigue + 1 >= myLife) v -= 25;
   for (const m of p.board) v += minionValue(m) * w.board;
@@ -110,6 +118,44 @@ export function evaluate(s, me, root) {
   }
   v += availableMana(p) * 0.01;
   return v;
+}
+
+/** Keeper damage my surviving row threatens next turn: attack that gets past their Guards. */
+function clock(s, me) {
+  const p = s.players[me], o = s.players[other(me)];
+  let atk = 0, wall = 0;
+  for (const m of p.board) atk += Math.max(0, m.atk);
+  for (const m of o.board) if (m.guard) wall += m.hp + (m.shell ? 2 : 0);
+  const n = Math.max(0, atk - wall), life = o.hero.hp + o.hero.armor;
+  return n >= life ? n + 6 : n;
+}
+/** A public-information guess at damage from cards I cannot see: hand size, crystals and crew only. */
+function hiddenReach(o) {
+  if (!o.hand.length) return o.keeper === 'iva' ? 1 : 0;
+  const mana = Math.min(10, o.maxMana + 1);
+  return o.keeper === 'iva' ? Math.min(mana, 2 + o.hand.length * 2) : Math.min(3, o.hand.length);
+}
+
+/**
+ * The reply already visible on the table: the other side's attacks and power, chosen greedily
+ * by their own evaluation. Cards in their hand are unknown and are not played.
+ */
+export function simulateReply(leaf, me) {
+  const c = clone(leaf), foe = other(me);
+  if (!apply(c, { type: 'end' }).ok) return c;
+  for (let step = 0; step < 8 && c.phase === 'main' && c.active === foe; step++) {
+    let best = null, bestV = evaluate(c, foe, null) + 0.01;
+    for (const a of legalActions(c, { compact: true })) {
+      if (a.type !== 'attack' && a.type !== 'power') continue;
+      const n = clone(c);
+      if (!apply(n, a).ok) continue;
+      const v = evaluate(n, foe, null);
+      if (v > bestV) { bestV = v; best = n; }
+    }
+    if (!best) break;
+    Object.assign(c, best);
+  }
+  return c;
 }
 
 const snapshot = (s, pl) => ({ hand: new Set(s.players[pl].hand.map((c) => c.iid)), deck: s.players[pl].deck.length });
@@ -234,6 +280,7 @@ export function chooseAction(real, pl = real.active, opts = {}) {
   const noise = localRng((real.seed ^ (real.turn * 31337)) + real.players[pl].hand.length * 97 + real.players[pl].mana * 13);
   const pass = evaluate(s, pl, root);
   let best = { type: 'end' }, bestV = pass + 0.05;
+  const leaves = [{ s, first: best, v: bestV }];
   let beam = [{ s, first: null }];
   const seen = new Set([stateKey(s, pl, root)]);
   search:
@@ -255,11 +302,25 @@ export function chooseAction(real, pl = real.active, opts = {}) {
         // seeded jitter far below any real difference: equal lines are chosen consistently per position
         const v = evaluate(c, pl, root) + noise() * 0.02 - depth * 0.004;
         if (v > bestV) { bestV = v; best = first; }
+        leaves.push({ s: c, first, v });
         next.push({ s: c, first, rank: v + promise(c, pl) });
       }
     }
     next.sort((x, y) => y.rank - x.rank);
     beam = next.slice(0, SEARCH.width);
+  }
+  // Second opinion on the strongest lines: play out the reply that is already on the table
+  // and keep the line that looks best afterwards.
+  const k = opts.replies ?? SEARCH.replies;
+  if (k > 0 && leaves.length > 1) {
+    leaves.sort((x, y) => y.v - x.v);
+    let top = -Infinity;
+    for (const leaf of leaves.slice(0, k)) {
+      if (now() > deadline) { stats.cut = true; break; }
+      const after = simulateReply(leaf.s, pl);
+      const v = evaluate(after, pl, root, true) + leaf.v * 0.25;
+      if (v > top) { top = v; best = leaf.first; }
+    }
   }
   return best;
 }

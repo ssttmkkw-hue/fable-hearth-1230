@@ -15,16 +15,54 @@ await page.setViewport({ width: +W, height: +H, deviceScaleFactor: 1, hasTouch: 
 page.on('pageerror', (e) => { problems.push('pageerror: ' + e.message); console.error('pageerror:', e.stack || e.message); });
 page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
 page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) problems.push('external request: ' + r.url()); });
+// Input trace for failure reports: the last pointer and click events the page saw.
+await page.evaluateOnNewDocument(() => {
+  window.__ev = [];
+  const d = (el) => (el && el.nodeType === 1 ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.dataset && (el.dataset.iid || el.dataset.id) ? '@' + (el.dataset.iid || el.dataset.id) : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : '') : String(el));
+  for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'lostpointercapture']) addEventListener(t, (e) => { window.__ev.push(`${Math.round(performance.now())} ${t} ${d(e.target)} ${Math.round(e.clientX)},${Math.round(e.clientY)} conn=${e.target.isConnected}`); if (window.__ev.length > 40) window.__ev.shift(); }, true);
+});
+const trace = () => page.evaluate(() => ({ now: Math.round(performance.now()), ev: window.__ev.slice(-10) }));
 const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-${name}.png` }); };
-const idle = () => page.waitForFunction(() => !window.__wh.busy || (window.__wh.state && window.__wh.state.phase === 'over'), { timeout: 60000, polling: 50 }).catch(async (e) => {
-  const d = await page.evaluate(() => ({ seed: window.__wh.seed, phase: window.__wh.state.phase, active: window.__wh.state.active, turn: window.__wh.state.turn, status: document.getElementById('status').textContent, acts: window.__wh.actions.slice(-4), fx: document.getElementById('fx').innerHTML.slice(0, 300), overlay: !document.getElementById('overlay').hidden }));
+// Waits are polled from this side and budgeted in observed time: each poll counts for at most
+// 250 ms however long it really took. A poller living in the page shares its timers with the thing
+// under test, and a busy host can suspend this process or the browser for a minute at a time;
+// neither is the table failing to come back.
+const poll = { n: 0, slowest: 0, seen: [] };
+async function until(fn, ms, ...args) {
+  poll.n = 0; poll.slowest = 0;
+  for (let spent = 0, last = Date.now(); spent < ms;) {
+    const v = await page.evaluate(fn, ...args);
+    if (v) return v;
+    await wait(40);
+    const now = Date.now();
+    poll.n++; poll.slowest = Math.max(poll.slowest, now - last);
+    spent += Math.min(250, now - last); last = now;
+  }
+  throw new Error(`still waiting after ${ms} ms of observed time`);
+}
+const present = (sel, ms = 10000) => until((s) => !!document.querySelector(s), ms, sel);
+const quiet = (ms) => until(() => !window.__wh.busy || (window.__wh.state && window.__wh.state.phase === 'over'), ms);
+const idle = () => quiet(60000).catch(async (e) => {
+  const d = await page.evaluate(() => ({ busy: window.__wh.busy, dbg: window.__wh.dbg, rec: window.__wh.recoveries, ai: window.__wh.ai, seed: window.__wh.seed, phase: window.__wh.state.phase, active: window.__wh.state.active, turn: window.__wh.state.turn, status: document.getElementById('status').textContent, acts: window.__wh.actions.slice(-4), fx: document.getElementById('fx').innerHTML.slice(0, 300), overlay: !document.getElementById('overlay').hidden }));
   // Are page timers alive? A frozen page (throttled or backgrounded) is not a game bug.
   const timers = await Promise.race([page.evaluate(() => new Promise((r) => setTimeout(() => r('timers run'), 200))), wait(3000).then(() => 'timers frozen')]);
-  console.log('STALL', JSON.stringify(d), timers, JSON.stringify(problems));
+  console.log('STALL', JSON.stringify(d), timers, JSON.stringify(poll), JSON.stringify(problems));
   if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-stall.png` });
   throw e;
 });
+/** Wait until the element has stopped moving (fan settling, gaps closing), so the click lands where it was measured. */
+const still = (sel) => page.evaluate(async (s) => {
+  const box = () => { const el = document.querySelector(s); if (!el) return ''; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 2)).join(); };
+  const end = performance.now() + 2500;
+  for (let last = box(); performance.now() < end;) {
+    await new Promise((r) => setTimeout(r, 70));
+    const now = box();
+    if (now === last) return;
+    last = now;
+  }
+}, sel);
 const tap = async (sel) => {
+  await still(sel);
   // Click at the visible centre when possible; overlapped hand cards fall back to a DOM click.
   const ok = await page.evaluate((s) => {
     const el = document.querySelector(s);
@@ -72,7 +110,7 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
     maxHand = Math.max(maxHand, st.hand);
     if (concedeAt && st.turn >= concedeAt) {
       await tap('#btn-menu'); await tap('[data-a="concede"]'); await shot(label + '-concede-confirm'); await tap('[data-yes]');
-      await page.waitForSelector('.result', { timeout: 10000 });
+      await present('.result');
       break;
     }
     const a = st.a, before = await page.evaluate(() => window.__wh.actions.length);
@@ -81,16 +119,21 @@ async function playMatch(label, { concedeAt = 0 } = {}) {
     else if (a.type === 'power') { await tap('[data-power="0"]'); await tap(`#battle [data-id="${a.target}"]`); }
     else {
       if (await tap(`.card.in-hand[data-iid="${a.card}"]`) === 'covered') covered++;
-      await page.waitForSelector('[data-play]');
+      await present('[data-play]').catch(async (e) => {
+        const d = await page.evaluate((iid) => ({ seed: window.__wh.seed, turn: window.__wh.state.turn, busy: window.__wh.busy, active: window.__wh.state.active, iid, card: !!document.querySelector(`.card.in-hand[data-iid="${iid}"]`), overlay: document.getElementById('overlay').hidden ? null : document.getElementById('overlay').innerHTML.slice(0, 300), focus: document.activeElement && document.activeElement.outerHTML.slice(0, 160), status: document.getElementById('status').textContent, rec: window.__wh.recoveries, dbg: window.__wh.dbg }), a.card);
+        console.log('NO PLAY CONTROL', JSON.stringify(d), JSON.stringify(await trace()));
+        if (shots) await page.screenshot({ path: `${shots}/${W}x${H}-noplay.png` });
+        throw e;
+      });
       // a crowded fan opens the hand picker first; play the same card from there
       if (await page.$('.picker')) { pickers++; await tap(`.pk-item[data-iid="${a.card}"] [data-play]`); } else await tap('[data-play]');
       if (await page.$('.gap')) await tap(`.gap[data-gap="${a.slot}"]`);
       if (a.target) await tap(`#battle [data-id="${a.target}"]`);
     }
-    await page.waitForFunction((n) => window.__wh.actions.length > n, { timeout: 5000 }, before).catch(() => problems.push(`action not accepted in ${label}: ${JSON.stringify(a)}`));
+    await until((n) => window.__wh.actions.length > n, 5000, before).catch(async () => problems.push(`action not accepted in ${label}: ${JSON.stringify(a)} ${JSON.stringify(await trace())}`));
     await idle();
   }
-  await page.waitForSelector('.result', { timeout: 15000 });
+  await present('.result', 15000);
   const r = await page.evaluate(() => ({ winner: window.__wh.state.winner, turns: window.__wh.state.turn, reason: window.__wh.state.reason, seed: window.__wh.seed, title: document.querySelector('.result h2').textContent, log: window.__wh.log.length }));
   notes.push({ label, ...r, coveredHandTaps: covered, pickerPlays: pickers, maxBoard, maxHand });
   await shot(label + '-result');
@@ -153,10 +196,10 @@ for (const keeper of ['iva', 'oru']) {
 await page.goto(`${base}?speed=8&seed=77`, { waitUntil: 'load' });
 await page.click('#btn-play'); await page.click('[data-a="start"]'); await page.waitForSelector('.mull'); await page.click('[data-ok]'); await idle();
 // wait for our turn
-await page.waitForFunction(() => !window.__wh.busy && window.__wh.state.active === 0, { timeout: 30000 });
+await until(() => !window.__wh.busy && window.__wh.state.active === 0, 30000);
 const t0 = await page.evaluate(() => window.__wh.state.turn);
 await page.evaluate(() => { const b = document.getElementById('btn-end'); b.click(); b.click(); b.click(); });
-await page.waitForFunction(() => !window.__wh.busy && window.__wh.state.active === 0, { timeout: 30000 });
+await until(() => !window.__wh.busy && window.__wh.state.active === 0, 30000);
 const t1 = await page.evaluate(() => window.__wh.state.turn);
 check(t1 === t0 + 2, `rapid End Turn passed more than once (${t0} -> ${t1})`);
 // select a card for play, press Escape, nothing spent

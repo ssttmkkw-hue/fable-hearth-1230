@@ -226,10 +226,11 @@ test('settings: mute is stored separately, survives reload, and round-one keeper
   const m = memory({ [D.SETTINGS_KEY]: JSON.stringify({ keeper: 'oru' }) });
   let lib = D.createLibrary(m);
   eq(lib.selection.deck, 'preset-oru'); eq(lib.settings.muted, false);
-  lib.settings.muted = true; lib.saveSettings();
-  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true });
+  lib.settings.muted = true; lib.settings.quick = true; lib.saveSettings();
+  assert.deepEqual(JSON.parse(m.data[D.SETTINGS_KEY]), { muted: true, quick: true });
   lib = D.createLibrary(m);
-  eq(lib.settings.muted, true); eq(lib.selection.deck, 'preset-oru');
+  eq(lib.settings.muted, true); eq(lib.settings.quick, true); eq(lib.selection.deck, 'preset-oru');
+  eq(D.parseSettings('{"quick":1}').quick, false);
   eq(D.createLibrary(memory({ [D.SETTINGS_KEY]: '{{{' })).settings.muted, false);
   eq(D.parseSettings('{"muted":"yes"}').muted, false);
 });

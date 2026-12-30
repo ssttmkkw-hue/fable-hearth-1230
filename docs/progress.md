@@ -273,3 +273,96 @@ Opponent and presentation: replace the two-step bot with the lethal pass plus bo
 ### Next concrete task (round 5)
 
 Release pass: run the whole acceptance matrix from section 7 against a fresh static serve and a nested URL (both seats, controlled victory, defeat, draw and concession, rapid taps, resize mid-selection, background and resume, corrupt storage, blocked writes), fix what it finds, check that no asset has outside provenance and that there are no external requests, rewrite the root README (launch, controls, tests, known limits, the starter-list change), keep `docs/fable-prompt.md` and `docs/README.md` intact, and finish this log. Worth doing if time allows: an in-game speed setting for opponent turns, projectile colour by card crew, clamping displayed health at zero, and a first real listen to the audio.
+
+## Iteration 5 · Review prompt 1 of 3 (V0.4: combat intelligence, reliability, balance) · 2026-12-30
+
+Source: `docs/评审-20261230-1806.md`, "Iteration 1 — V0.4". The review was written against round 3, so its Task B (replace the two-step bot) and most of Task C were already done in round 4. This iteration did what was left of that prompt: reliability, a reply-aware second pass for the search, more tactical and rules fixtures, and a fresh balance report. **Review prompt 1 is complete; prompt 2 (V0.5, presentation) is next.**
+
+This entry was finished by a second session: the first one was interrupted during its browser regressions with the code written but nothing logged or committed. Everything below was re-run in the finishing session.
+
+### Completed
+
+- **Task A, reliability** (`js/ui.js`):
+  - *Pacing no longer depends on one clock.* Every playback wait is armed on a timer and also checked from animation frames, with a 250 ms interval as a third pump when frames are quiet. Whichever notices first releases the wait. Cosmetic clean-ups (removing effects, clearing flashes) use the same path.
+  - *Hidden tab*: playback does not wait at all while the page is hidden. The opponent's turn finishes at once, the ledger keeps the full account, and a toast on return says the match carried on.
+  - *Watchdog*: playback marks time at every beat. If the table stays locked with no beat for 4 s plus 3 s of pace, it is resynchronised to the rules state (which is always final before anything is shown) and the turn goes to whoever holds it. A wait that is released late, as when a frozen page wakes up, counts as a beat, so a slow machine does not trigger it.
+  - *Failures*: an exception in playback, in the bot loop or in a human action is caught, logged and followed by the same resynchronisation. A failing cue is skipped. The bot still falls back to End Turn if the search throws.
+  - *Stale work*: every loop carries the match ID it started under, and recovery, leaving and rematch all advance it.
+  - *Pace setting*: Menu → Pace switches between normal and quick (1.7×) playback and is stored with the mute preference.
+  - Small carried-over fixes: a projectile takes its colour from the card's crew (commons and powers follow the keeper), and displayed health stops at zero.
+- **Task B, opponent** (`js/ai.js`): the round 4 search (lethal pass, then beam width 10, depth 5) keeps its shape. New: the six best lines found are each played forward through **the reply already on the table**, the other side's attacks and power chosen greedily by their own evaluation, with nothing played from their hidden hand. The line that looks best after that reply is chosen. The after-reply score adds what the surviving row threatens next turn (attack that gets past Guards) and a public-information guess at burst from unseen cards (hand size, crystals and crew only). The pass respects the same time cap and can be switched off (`replies: 0`), which is how the comparison below was run.
+- **Task C, balance**: measured again, no card or list changed (numbers below). New `tests/sim-matrix.mjs` reports the cross matchup, both mirrors, the search with and without the reply pass, and plays per card.
+- **Task D, rules and tests**: new `tests/tactics.test.mjs` with 23 tests: fifteen opponent fixtures (lethal through armor with a spell and the power; a buff on the ready minion rather than the resting one; Redshift Gong across Wicklings; the power popping a Shell on a Guard; Foundry Comet to the keeper when that wins; a Last Light cashed in for the last point; Reserve Bell unlocking a play; clearing before developing; a free Surge kill; a Guard instead of a bigger body under lethal; removing an attacker rather than racing; mending the keeper rather than a scratched minion; the reply using only what is on the table; not feeding a small unit to a free kill; a tiny time budget still giving a legal action) and eight rules checks (every decision legal across 40 seeded duels with the same seed giving the same game; seed plus action list replays exactly; illegal actions fuzzed along two full games change nothing; the same play, attack, power or End submitted twice resolves once; a Last Light that ends the match stops the queue; simultaneous deaths resolve active side first; targets are checked before anything is paid; damage events name their card). With the 14 from round 4 that makes 29 tactical positions.
+- **Diagnostics**: `__wh.record()` returns seed, first seat, lists and the action sequence; `__wh.recoveries` counts resynchronisations; `__wh.dbg` shows the state of the pacing pump.
+
+### The intermittent stall
+
+Rounds 1 and 3 recorded an "Opponent thinking" stall at 320×568, seed 34, that could not be reproduced. This session it showed up again in `tests/browser.mjs`, repeatedly, because the machine was busy with unrelated work (load average 10 to 36 on 8 cores). The same failures occurred at the same rate on the round 4 build served side by side (3 of 9 runs), so they were not caused by this iteration. With an input trace and poll counters added to the test, every instance turned out to be one of two things outside the game:
+
+1. **The host froze.** In the failing runs the test's own 40 ms polling loop completed between 1 and 19 polls in 60 s, and one `evaluate` call took 90 s. Of the five "stalls" captured with those counters, two showed the table already idle on the player's turn when the diagnostic ran; in the other three playback had beaten within the last 140 ms and no recovery had been needed. Node and Chrome were both suspended; the match was where it should be.
+2. **The test clicked where a card had been.** The trace showed clicks landing on the empty hand strip or the row, not on the card or token: the fan was still settling when the position was measured and the click arrived late.
+
+`tests/browser.mjs` now waits for a target to stop moving before tapping, polls from the test side, and budgets every wait in observed time (a poll counts for at most 250 ms however long it took), so a frozen host cannot be reported as a stuck table. No stall has been traced to the game's own logic in any round. The hardening above is still worth having: a table that only timers can advance does stall for real when a page's timers are throttled, and `tests/lifecycle-browser.mjs` proves each of those cases.
+
+One real defect found on the way: the interval pump could start a second chain of animation frames beside the first whenever frames ran slower than 200 ms, and they accumulated. There is now one frame request at a time.
+
+### Balance report (bot against bot, no card or list changed)
+
+| Measurement | Result |
+|---|---|
+| Starters, 1,000 duels, seats alternating (`node tests/sim.mjs 1000`) | **Iva 44.3%, Oru 55.7%**, no draws. Iva 229/500 going first, 214/500 going second. First seat won 51.5%. Median 30 turns (11 to 49). 813 by damage, 187 by fatigue. 0 illegal actions, 0 stalls. |
+| Starters, 400 on other seeds (`tests/sim-matrix.mjs 400`) | Iva 44.8%, first seat 54.3%, median 31 turns (10th to 90th percentile 19 to 43), 18% fatigue |
+| Iva mirror, 400 | first seat 56%, median 17 turns, no fatigue |
+| Oru mirror, 400 | first seat 59%, median 35 turns, 16% fatigue |
+| Random legal decks, 300 (`tests/sim-custom.mjs 300`) | Iva 168, Oru 132, median 24 turns, 23 by fatigue, all 48 designs played, 0 failures |
+| Reply pass against the same search without it, 400 each | Oru mirror 57% for the side with the pass; Iva mirror 50%; as Iva against Oru without it 51% (41.5% when neither has it); as Oru against Iva without it 67% (58.5% when neither has it) |
+| Plays per game in the cross matchup | every starter card between 1.52 and 1.77 except Redshift Gong at 1.33 |
+
+- The review's 6% to 94% figure was the round 1 bot on the brief's lists. Round 4 moved the lists and reached 42 to 45%; this iteration's measurements stay there (44 to 45%), inside the 40 to 60% target.
+- Seat: 51.5% for the first seat in the cross matchup, 56% and 59% in the mirrors. Reserve Bell does not fully pay for going second in a mirror; it is not extreme and nothing was changed for it.
+- The reply pass is worth 7 to 10 points wherever Oru is involved and nothing in the Iva mirror, where races are decided by what is in hand rather than by what is on the table.
+- **Not solved: game length.** Starter games against Oru still run a median of 30 to 35 turns for both seats together and 16 to 19% end by fatigue. The first session tried evaluation weights for this without effect and did not finish a list comparison. This is a list and card-pool question (Oru's Guards and healing outlast Iva's reach) and belongs with review prompt 3's catalog audit.
+- These are bot numbers. No person has played this build, so human difficulty is unmeasured.
+
+### Tests run and observed results
+
+- `npm test`: **124 passed, 0 failed** (was 101).
+- `node tests/sim.mjs 1000`: 1,000 finished, **0 illegal actions, 0 stalls**, 25 s. `node tests/sim-custom.mjs 300` and `node tests/sim-matrix.mjs 400` (3,200 more duels): 0 failures.
+- **New `tests/lifecycle-browser.mjs`**, headless Chrome through puppeteer-core, **0 problems at 320×568, 390×844, 844×390, 768×1024 and 1440×900**. Each run checks, in a real match:
+  - `setTimeout` delivering nothing for a whole opponent turn (the turn came back in about 3.6 s on frames alone); `requestAnimationFrame` delivering nothing (6.8 s on timers alone); both dead (2.3 to 2.5 s on the interval);
+  - a wait whose callback is never delivered by anything: the watchdog resynchronised the table in 9.8 s at normal pace, one recovery counted, turn returned;
+  - every animation call throwing: the match carries on and the turn returns;
+  - the tab hidden before the opponent starts (turn done in 14 to 66 ms) and hidden part-way through playback, then shown again;
+  - End submitted five times in one tick and a double click on the button (one turn passes); the same card played twice in one tick (paid once);
+  - leaving during the opponent's turn and starting again, and a rematch after conceding during the opponent's turn: nothing from the old match reaches the new one;
+  - `__wh.record()` replayed through the engine reaches the same position;
+  - the pace setting toggles, is stored and survives a reload.
+- `tests/browser.mjs` (a full match per starter through the UI, rematch, concede, leave), final run: **0 problems at all five viewports**; the Iva match ran 39 turns and the Oru match 28 at every size. Before the test was hardened it failed 2 of 5 on the first pass and about one run in three in loops, on this build and on round 4's alike; see "The intermittent stall". After hardening: 11 of 12, then 14 of 20 with five copies in parallel (all six failures coincided with host freezes: five with 1 to 19 polls completed in 60 s, one with a 90 s gap in the input trace), then 5 of 5 with observed-time waits.
+- `tests/table-browser.mjs` and `tests/decks-browser.mjs`: **0 problems at all five viewports**, twice.
+- `tests/presentation-browser.mjs`: all five viewports clean on the first pass except two checks at 1440×900 while 25 browsers were running at once. On the final pass every check passed except **frame timing at 4× CPU throttle, which failed at four of five viewports** (95th percentile 83 to 150 ms against a 33 ms limit). Run alone and alternately against the round 4 build on the same machine, both builds failed it by the same margin (round 4: 67 and 50 ms; this build: 50 and 67 ms), with the load average at 16 to 19 from other work. So the table in round 4's log could not be reproduced today on either build, and **frame timing for this iteration is unmeasured**. Nothing this iteration adds work per frame beyond one pass over the pending waits.
+- Opponent decision time in the page was 53 to 167 ms median under that load, the same on the round 4 build (112 against 115 ms in the paired runs); the search is capped at 90 ms of its own time per decision.
+
+### Defects found and fixed during self-test
+
+- The interval pump could start extra chains of animation frames (above).
+- A page that had been frozen and woke up looked to the watchdog like a lost wait and was resynchronised needlessly; a late release now counts as progress.
+- `tests/browser.mjs` measured a moving target and waited on in-page timers (above).
+
+### Known issues and limits
+
+- **No person has played or listened to this build.** All checks are automated; touch is emulated; no physical phone; no screen-reader pass.
+- Frame timing was not measured on a quiet machine this iteration.
+- Games against the Tide starter are long (median 30 to 35 turns bot against bot, one in six to fatigue).
+- First seat wins 56 to 59% of mirrors.
+- The reply pass models only what is on the table. The bot still does not play around area spells or hold cards back, and it looks at most five of its own actions ahead.
+- The watchdog's patience (7 s at normal pace) is a judgement, not a measurement. It only matters if a wait is truly lost, which no test has seen happen unprovoked.
+- Carried over: Banner Tailor's four-line text sits close to the stat badges on editor tiles; keyboard order in short landscape follows the portrait zone order; unsaved editor changes are lost on reload without a prompt.
+
+### How to run
+
+- As before, plus `NODE_PATH=<dir>/node_modules node tests/lifecycle-browser.mjs http://127.0.0.1:8765/ 390 844` and `node tests/sim-matrix.mjs [gamesPerCell] [firstSeed]` (`npm run sim:matrix`).
+- Run the browser suites one or two at a time. They are honest about a slow host now, but frame timing is only meaningful on an idle one.
+
+### Next concrete task
+
+Review prompt 2 (V0.5, premium presentation). Round 4 already delivered much of it (48 illustrations, the motion table, scenery, audio, reduced motion), so start by reading that prompt against the running game and list what is actually missing. Expected candidates: hover and focus inspection on desktop without a modal, first-game guidance, distinct cues for Guard interception, Surge and temporary buffs, a victory and defeat sequence with match statistics, End Turn prominence, and a frame-timing measurement on a quiet machine. Then review prompt 3 (archetypes, deck guidance, difficulty levels, puzzles, game length).
